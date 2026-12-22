@@ -94,6 +94,7 @@ class Http:
         try:
             sock.settimeout(self.timeout)
             sock.connect(info[-1])
+            self._raw = sock
             if self.tls:
                 sock = self._wrap(sock)
         except Exception:
@@ -120,7 +121,9 @@ class Http:
 
     def _send(self, data):
         write = getattr(self._sock, "sendall", None) or self._sock.write
-        self._sock.settimeout(self.timeout)
+        self._sock.setblocking(True)
+        # MicroPython's TLS sockets have no settimeout(); the socket under them does.
+        getattr(self._sock, "settimeout", self._raw.settimeout)(self.timeout)
         write(data)
         self._sock.setblocking(False)
 
