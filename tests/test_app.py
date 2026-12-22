@@ -295,3 +295,24 @@ def test_names_dates_and_pages():
         app.command_all("beep")
     with pytest.raises(ValueError):
         App("https://iot.sandbox-kit.com/w/abc")
+
+
+def test_with_one_connection():
+    s, app, errors = setup(one_connection=True)
+    assert len(s.connections) == 1
+    got = []
+    app.on_record("room", lambda r: got.append(r["values"]["n"]))
+    app.on_variable("mode", lambda v: got.append("mode"))
+    for _ in range(3):
+        app.loop()  # in the middle of reading
+        assert app.latest("room")["values"]["n"] == 1
+    run(s, app)
+    assert sorted(got, key=str) == [1, "mode"]
+    assert s.waiting
+    s.bump("channels:room")  # just before the wait is ended
+    app.set_desired("lamp", {"led": "on"})
+    run(s, app)
+    assert got[2:] == [2] and s.waiting
+    s.later(300, lambda: s.bump("commands:7", "done"))
+    assert app.command("lamp", "beep").finished().status == "done"
+    assert errors == []

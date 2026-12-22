@@ -15,6 +15,7 @@ import urllib.request
 from queue import Empty, Queue
 
 import pytest
+from sandbox_kit.iot import Device
 
 PORT = os.environ.get("TEST_SERIAL_PORT_ESP32")
 FIRMWARE = os.environ.get("MICROPYTHON_FIRMWARE")
@@ -52,6 +53,7 @@ def board():
         time.sleep(3)
         mpremote("fs", "mkdir", ":lib")
         mpremote("fs", "cp", "-r", os.path.join(HERE, "../../mpy/sandbox_kit"), ":lib/")
+        mpremote("fs", "cp", os.path.join(HERE, "join.py"), ":join.py")
         yield
         tool("esptool", "--port", os.path.realpath(PORT), "erase-flash")
     finally:
@@ -61,11 +63,11 @@ def board():
 class Running:
     """The program on the board, and the lines it prints."""
 
-    def __init__(self):
+    def __init__(self, program):
         # A real restart, as when the power comes back: soft-reset keeps the memory of the run before.
         mpremote("reset")
         time.sleep(3)
-        self.process = subprocess.Popen([sys.executable, "-m", "mpremote", "connect", os.path.realpath(PORT), "run", os.path.join(HERE, "device_main.py")],
+        self.process = subprocess.Popen([sys.executable, "-m", "mpremote", "connect", os.path.realpath(PORT), "run", os.path.join(HERE, program)],
                                         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         self.lines = Queue()
         threading.Thread(target=lambda: [self.lines.put(x.strip()) for x in self.process.stdout], daemon=True).start()
@@ -89,19 +91,29 @@ class Running:
         self.process.wait()
 
 
-@pytest.mark.parametrize("scheme", ["http", "https"])
-def test_board(board, scheme, tmp_path):
+def workspace():
+    """The paths of a new workspace with a channel: (console, API)."""
     w = json.loads(call("POST", "/_console/workspaces", {"name": "board test"}))["workspace"]["id"]
-    console, api = "/_console/w/" + w, "/v1/w/" + w
-    call("POST", console + "/channels", {"name": "room"})
+    call("POST", "/_console/w/" + w + "/channels", {"name": "room"})
+    return "/_console/w/" + w, "/v1/w/" + w
+
+
+def configure(tmp_path, scheme, api, **more):
     settings = {"ssid": os.environ["TEST_WIFI_SSID"], "password": os.environ["TEST_WIFI_PASSWORD"], "url": scheme + "://" + SERVER.split("://", 1)[1] + api}
     if scheme == "https":
         settings["ca"] = json.loads(call("GET", api + "/ca"))["certificates"][0]
+    settings.update(more)
     (tmp_path / "test.json").write_text(json.dumps(settings))
     mpremote("fs", "cp", str(tmp_path / "test.json"), ":test.json")
+
+
+@pytest.mark.parametrize("scheme", ["http", "https"])
+def test_board(board, scheme, tmp_path):
+    console, api = workspace()
+    configure(tmp_path, scheme, api)
     device = lambda tail="": "%s/devices/%s%s" % (console, name, tail)
 
-    run = Running()
+    run = Running("device_main.py")
     try:
         name = run.expect(r"HELLO (\S+) none esp32", 60).group(1)
         call("POST", device("/state"), {"desired": {"led": "on"}})
@@ -120,8 +132,35 @@ def test_board(board, scheme, tmp_path):
     finally:
         run.stop()
     # Another start: the device token is in NVS.
-    run = Running()
+    run = Running("device_main.py")
     try:
         run.expect("HELLO %s token" % name, 60)
     finally:
         run.stop()
+
+
+@pytest.mark.parametrize("scheme", ["http", "https"])
+def test_app(board, scheme, tmp_path):
+    """The board is the app; the device runs here."""
+    console, api = workspace()
+    key = json.loads(call("POST", console + "/api-keys", {"name": "app", "read": True, "send": True, "control": True}))["api_key"]
+    device = Device(SERVER + api, hardware_id="pc-%d" % time.time(), hardware="python")
+    device.on_desired(lambda s: device.report({"led": s["led"]}) if "led" in s else None)
+    device.on_command("beep", lambda args: {"beeped": args["ms"]})
+    device.start()
+    device.flush()
+    t = threading.Thread(target=device.run_forever, daemon=True)
+    t.start()
+    configure(tmp_path, scheme, api, key=key.get("key") or key.get("token"), device=device.name)
+    run = Running("app_main.py")
+    try:
+        run.expect("STATE None", 60)
+        device.send("room", {"n": 7})
+        run.expect("RECORD 7", 20)
+        run.expect("ASKED", 20)
+        run.expect("RESULT done 100", 85)
+        run.expect("END", 20)
+    finally:
+        run.stop()
+        device.stop()
+    assert device.reported == {"led": "on"}

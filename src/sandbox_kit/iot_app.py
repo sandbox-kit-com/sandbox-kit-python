@@ -60,15 +60,18 @@ class _Target:
 
 
 class App:
-    def __init__(self, url, key=None, ca=None, verify=True, timeout_ms=15000, http=None, clock=None, sleep_ms=None, random32=None):
+    def __init__(self, url, key=None, ca=None, verify=True, timeout_ms=15000, one_connection=None, http=None, clock=None, sleep_ms=None, random32=None):
         """url: the API URL of the workspace. key: an API key of the workspace. Reading channels usually
-        works without one; device states, commands and variables need one. ca, verify: as for Device."""
+        works without one; device states, commands and variables need one. ca, verify: as for Device.
+        one_connection: end the wait for each request of yours, and wait again after it, instead of using a
+        second connection (so on boards, where two do not fit in the memory with https://)."""
         workspace_of(url)
         http = http or (lambda: Http(url, ca=ca, verify=verify, max_answer=32768 if platform.MICRO else None))
         self.key = key
         self.timeout_ms = timeout_ms
         self._http = http()  # for what returns when it is answered
-        self._watch = http()  # for the wait, and reading what changed
+        # For the wait, and reading what changed.
+        self._watch = self._http if (platform.MICRO if one_connection is None else one_connection) else http()
         self._now = clock or platform.Clock()
         self._sleep = sleep_ms or _sleep_ms
         self._random = random32 or platform.random32
@@ -385,6 +388,12 @@ class App:
 
     def _once(self, method, path, body, key):
         http, end = self._http, self._now() + self.timeout_ms
+        if http is self._watch and self._doing:
+            # What was on its way is asked again after this; the cursor stays, so no change is missed.
+            what, self._doing = self._doing, None
+            http.cut()
+            if what != "watch":
+                (self._reads if self._probe is None else self._probe).insert(0, what)
         state = BUSY if http.request(method, path, body, self.key, key) else None
         while state == BUSY:
             state = http.poll()
