@@ -48,7 +48,16 @@ Connecting blocks for a moment (longer for `https://` on a board).
 
 ## Boards
 
-What differs from board to board is in `platform.py`, not in your program. On MicroPython the hardware ID and the model are known, and the device token is kept in NVS on ESP32 and in a file elsewhere. For `https://` on a board give `ca=` (the server's CA certificate, on the management screen) or `verify=False`; `http://` is lighter and fine for values that are no secret.
+What differs from board to board is in `platform.py`, not in your program. On MicroPython the hardware ID and the model are known, and the device token is kept in NVS on ESP32 and in a file elsewhere. The library is installed from GitHub:
+
+```
+mpremote mip install github:sandbox-kit-com/sandbox-kit-python/mpy     # MicroPython 1.29, compiled: for https:// on boards without PSRAM
+mpremote mip install github:sandbox-kit-com/sandbox-kit-python         # the sources: any version
+```
+
+The compiled one matters: compiling the sources on an ESP32 without PSRAM makes MicroPython take the memory that TLS needs, and `https://` fails with `ENOMEM`.
+
+For `https://` on a board give `ca=` (the server's CA certificate, on the management screen) or `verify=False`; `http://` is lighter and fine for values that are no secret. The clock of the board, which checking a certificate needs, is set from the server first. Tried on an ESP32 with MicroPython 1.29.
 
 ## Main names
 

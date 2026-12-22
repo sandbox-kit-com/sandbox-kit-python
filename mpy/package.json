@@ -1,0 +1,21 @@
+{
+  "urls": [
+    [
+      "sandbox_kit/__init__.mpy",
+      "sandbox_kit/__init__.mpy"
+    ],
+    [
+      "sandbox_kit/platform.mpy",
+      "sandbox_kit/platform.mpy"
+    ],
+    [
+      "sandbox_kit/http.mpy",
+      "sandbox_kit/http.mpy"
+    ],
+    [
+      "sandbox_kit/iot.mpy",
+      "sandbox_kit/iot.mpy"
+    ]
+  ],
+  "version": "0.1.0"
+}

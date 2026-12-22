@@ -3,6 +3,7 @@ see it.
 
               Python on a PC         MicroPython on ESP32, RP2040...
 the clock     time.monotonic()       time.ticks_ms()
+the time      it knows               set from the server before https://, when it does not know
 the ID        the program sets one   machine.unique_id()
 the model     the program sets one   the name of the port or chip
 chance        os.urandom()           os.urandom()
@@ -60,6 +61,20 @@ def board_model():
         rest = "".join(c for c in name[at + 5:].split(" ")[0] if c.isalpha() or c.isdigit())
         return "esp32-" + rest if rest else "esp32"
     return sys.platform
+
+
+def clock_is_set():
+    """A board without a battery starts in the year 2000 (or 1970), when no certificate is valid yet."""
+    return not MICRO or time.gmtime()[0] >= 2025
+
+
+def set_clock(epoch):
+    """epoch: seconds since 1970, UTC."""
+    from machine import RTC
+    if time.gmtime(0)[0] == 2000:
+        epoch -= 946684800
+    y, mo, d, h, mi, s, wd, _ = time.gmtime(epoch)[:8]
+    RTC().datetime((y, mo, d, wd, h, mi, s, 0))
 
 
 class FileStore:

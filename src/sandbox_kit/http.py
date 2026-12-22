@@ -1,6 +1,8 @@
 """One HTTP request at a time, without holding up the program: poll() goes on with what has arrived
 and returns at once. Only connecting (and the TLS handshake) blocks."""
 
+import gc
+import json
 import socket
 
 try:
@@ -8,7 +10,7 @@ try:
 except ImportError:
     ssl = None
 
-from .platform import Clock
+from . import platform
 
 BUSY, DONE, FAILED = 1, 2, 3
 _WAIT = (11, 35, 10035, 115, 119, 116)  # EAGAIN and the like, on the systems this runs on
@@ -33,7 +35,7 @@ class Http:
         self.verify = verify
         self.timeout = timeout
         self.max_answer = max_answer
-        self.clock = Clock()
+        self.clock = platform.Clock()
         self.status = 0
         self.answer = b""
         self.retry_after = None
@@ -105,12 +107,15 @@ class Http:
     def _wrap(self, sock):
         if ssl is None:
             raise OSError("this firmware has no TLS: use http://")
+        gc.collect()  # TLS needs tens of KB in large pieces, which is much on a board
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
         if not self.verify:
             if hasattr(context, "check_hostname"):
                 context.check_hostname = False
             context.verify_mode = ssl.CERT_NONE
         elif self.ca:
+            if not platform.clock_is_set():
+                self._ask_time()
             context.verify_mode = ssl.CERT_REQUIRED
             context.load_verify_locations(cadata=self.ca)
         elif hasattr(context, "load_default_certs"):
@@ -118,6 +123,17 @@ class Http:
         else:
             raise ValueError("https:// needs ca= (the server's CA certificate) or verify=False")
         return context.wrap_socket(sock, server_hostname=self.host)
+
+    def _ask_time(self):
+        """Sets the board's clock from the server, over http:// (it cannot check https:// yet). Someone in
+        between could lie about the time, but still has no valid certificate to show."""
+        http = Http("http://" + self.host, timeout=self.timeout)
+        ok, end = http.request("GET", "/v1/time"), self.clock() + 10000
+        while ok and http.poll() == BUSY and self.clock() < end:
+            platform.time.sleep_ms(10)
+        if http.status == 200:
+            platform.set_clock(json.loads(http.answer)["epoch"])
+        http.cut()
 
     def _send(self, data):
         write = getattr(self._sock, "sendall", None) or self._sock.write

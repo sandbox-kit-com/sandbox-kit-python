@@ -48,7 +48,16 @@ while True:
 
 ## ボード
 
-ボードごとの違いは、あなたのプログラムではなく `platform.py` が受け持ちます。MicroPython では、端末の ID と機種は書かなくてもわかり、デバイストークンは ESP32 では NVS、ほかではファイルに残します。ボードで `https://` を使うときは、`ca=`（サーバーの CA 証明書。管理画面にあります）か `verify=False` を渡します。秘密でない値なら、軽い `http://` で十分です。
+ボードごとの違いは、あなたのプログラムではなく `platform.py` が受け持ちます。MicroPython では、端末の ID と機種は書かなくてもわかり、デバイストークンは ESP32 では NVS、ほかではファイルに残します。ライブラリは GitHub から入れます。
+
+```
+mpremote mip install github:sandbox-kit-com/sandbox-kit-python/mpy     # MicroPython 1.29 用に翻訳済み。PSRAM のないボードで https:// を使うとき
+mpremote mip install github:sandbox-kit-com/sandbox-kit-python         # ソースのまま。どの版でも使える
+```
+
+翻訳済みかどうかで違いが出ます。PSRAM のない ESP32 でソースのまま読み込むと、MicroPython が TLS に要るメモリまで使ってしまい、`https://` が `ENOMEM` で失敗します。
+
+ボードで `https://` を使うときは、`ca=`（サーバーの CA 証明書。管理画面にあります）か `verify=False` を渡します。秘密でない値なら、軽い `http://` で十分です。証明書を確かめるのに要るボードの時計は、先にサーバーの時刻で合わせます。ESP32 と MicroPython 1.29 で確かめました。
 
 ## おもな名前
 
