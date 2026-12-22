@@ -316,3 +316,36 @@ def test_with_one_connection():
     s.later(300, lambda: s.bump("commands:7", "done"))
     assert app.command("lamp", "beep").finished().status == "done"
     assert errors == []
+
+
+def test_waiting_for_a_state():
+    s, app, _ = setup()
+    s.later(500, lambda: s.bump("devices:lamp"))
+    s.later(900, lambda: s.bump("devices:lamp"))
+    assert app.wait_state("lamp", {"v": 3}) == {"v": 3}
+    assert 900 <= s.time < 1000
+    assert app.wait_state("lamp", lambda reported: reported["v"] > 2) == {"v": 3}, "it is so already"
+    with pytest.raises(Error, match=r"lamp: not \{'v': 9\} in 2 s; it is \{'v': 3\}"):
+        app.wait_state("lamp", {"v": 9}, timeout_ms=2000)
+    with pytest.raises(Error, match="no such devices"):
+        app.wait_state("lam", {"v": 9})
+    run(s, app)
+    assert not s.waiting, "nothing is followed any more"
+
+
+def test_waiting_for_a_record():
+    s, app, _ = setup()
+    all = [{"received": "2026-01-01T00:00:01.000Z", "values": {"n": 1}}]
+
+    def arrive(n):
+        all.insert(0, {"received": "2026-01-01T00:00:0%d.000Z" % n, "values": {"n": n}})
+        s.bump("channels:room")
+
+    s.answer, answer = lambda r: (200, {"records": all, "next_cursor": None}) if r["path"].endswith("/records") else answer(r), s.answer
+    assert app.wait_record("room", {"n": 1}) is not None, "one that is there already"
+    s.later(300, lambda: (arrive(2), arrive(3)))  # at once: both are looked at
+    assert app.wait_record("room", {"n": 2})["values"] == {"n": 2}
+    s.later(300, lambda: arrive(4))
+    assert app.wait_record("room", lambda v: v["n"] > 0, after=all[0])["values"] == {"n": 4}
+    with pytest.raises(Error, match="room: not"):
+        app.wait_record("room", {"n": 4}, after=all[0], timeout_ms=1000)

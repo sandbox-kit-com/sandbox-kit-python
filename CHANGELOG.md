@@ -6,3 +6,5 @@
 - (JA) iot: Python と MicroPython（ESP32）の `Device`
 - (EN) iot: `App` reads, gives instructions and follows changes
 - (JA) iot: 読む、指示する、変化を受け取る `App`
+- (EN) iot: `App.wait_state()` and `App.wait_record()`, for tests of real devices; example `examples/device_test`
+- (JA) iot: 実機のテストに使う `App.wait_state()` と `App.wait_record()`、見本 `examples/device_test`

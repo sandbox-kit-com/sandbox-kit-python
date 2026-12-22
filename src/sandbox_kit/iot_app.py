@@ -176,6 +176,49 @@ class App:
         """f(value): a shared variable, now and each time it is written."""
         return self._follow("vars", name, "/vars/" + _part(name), f, error)
 
+    def wait_state(self, device, want, timeout_ms=70000):
+        """Waits until the device reports this, and returns what it reports. want: a dict that must be in it,
+        or f(reported). Raises Error when it does not in time; the message says what it reported last. A
+        device that is not active hears of a new desired state at its next sync, up to a minute later."""
+        return self._wait_for("devices", device, "/devices/%s/state" % _part(device), lambda s: s["reported"], want, timeout_ms)
+
+    def wait_record(self, channel, want, after=None, timeout_ms=70000):
+        """Waits for a record, and returns it. want: a dict that must be in its values, or f(values). Records
+        already there count too, unless after= is one of them (such as latest() from before): then only
+        those the server received later."""
+        def newest(_):
+            for r in self.records(channel, limit=20)[0]:
+                if after and r["received"] <= after["received"]:
+                    break
+                if _fits(want, r["values"]):
+                    found.append(r)
+                    return r["values"]
+            return None
+        found = []
+        self._wait_for("channels", channel, "/channels/%s/latest" % _part(channel), newest, lambda values: values is not None, timeout_ms)
+        return found[-1]
+
+    def _wait_for(self, kind, name, path, read, want, timeout_ms):
+        seen, problems, end = [], [], self._now() + timeout_ms
+        f = lambda value: seen.append(value)  # one of its own, to forget only this one
+        self._follow(kind, name, path, f, problems.append)
+        last = None
+        try:
+            while True:
+                self.loop()
+                if problems:
+                    raise problems[0]
+                if seen:
+                    last = read(seen.pop())
+                    seen.clear()
+                    if _fits(want, last):
+                        return last
+                if self._now() >= end:
+                    raise Error(0, "timeout", "%s: not %s in %d s; it is %s" % (name, want if isinstance(want, dict) else "as wanted", timeout_ms // 1000, last))
+                self._sleep(5)
+        finally:
+            self.forget(f)
+
     def on_error(self, f):
         """f(error): errors while following, when they last longer than one try. The app goes on by itself."""
         self._errors.append(f)
@@ -405,6 +448,12 @@ class App:
         if state != DONE:
             raise Error(0, "network", http.error)
         return _answer(http)
+
+
+def _fits(want, values):
+    if not isinstance(want, dict):
+        return want(values)
+    return all(k in values and values[k] == v for k, v in want.items())
 
 
 def _answer(http):

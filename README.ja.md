@@ -63,6 +63,18 @@ app.run_forever()
 
 ボードの上の `App` は、接続を1本だけ使います（`https://` では、2本分のメモリがないため）。あなたの要求のたびに待ち受けを切り上げ、そのあと続きから待ちます。`https://` では、つなぎ直しに約3秒かかり、その間はループが止まります。
 
+## 実機をテストする
+
+`App` は、テストの手と目になります。頼んで、デバイスが「そうなった」と言うまで待ちます。
+
+```python
+def test_led_turns_on():
+    app.set_desired("my-lamp", {"led": "on"})
+    app.wait_state("my-lamp", {"led": "on"})     # 70秒以内にそうならなければ、Error になる
+```
+
+`examples/device_test/` は、仮想デバイスにも、ほかのデバイスにも使えます。ESP32 への書き込みから行う一式は、Arduino のライブラリの `examples/DeviceTest` にあります。考え方は、ガイド「[実機を自動でテストする](https://iot.sandbox-kit.com/docs/test.html)」にあります。
+
 ## ライブラリが受け持つこと
 
 名乗り（hello）と、一時トークンが切れたときの名乗り直し。サーバーが決めた間隔に従うこと。ループを止めない待ち受け。応答が届かなかったときの送り直し（レコードは二重にならず、コマンドは2回実行しない）。サーバーの時計に直した計測時刻。デバイストークンの保存。
@@ -86,7 +98,7 @@ mpremote mip install github:sandbox-kit-com/sandbox-kit-python         # ソー�
 
 `Device(url, hardware_id, hardware, firmware_version, info, device_token, provisioning_token, store, wait, batch_ms, max_records, ca, verify)` · `start` `loop` `stop` `run_forever` `flush` · `send` `report` `event` `log` `info` `result` `firmware_status` `active` · `on_desired` `on_config` `on_command` `on_firmware` `on_hello` `on_device_token` `on_error` `on_dropped`
 
-`App(url, key, ca, verify, timeout_ms, one_connection)` · `latest` `records` `all_records` `rollups` `state` `variable` · `send` `set_desired` `set_variable` `command` `command_all` `get_command` · `on_record` `on_state` `on_variable` `on_error` `forget` · `loop` `run_forever` `close`
+`App(url, key, ca, verify, timeout_ms, one_connection)` · `latest` `records` `all_records` `rollups` `state` `variable` · `send` `set_desired` `set_variable` `command` `command_all` `get_command` · `on_record` `on_state` `on_variable` `on_error` `forget` · `wait_state` `wait_record` · `loop` `run_forever` `close`
 
 ## テスト
 
