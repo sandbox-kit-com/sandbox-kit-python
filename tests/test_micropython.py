@@ -7,7 +7,7 @@ import time
 
 import pytest
 from odd_server import Server
-from test_live import URL, call
+from test_live import KEY, URL, call
 
 MICROPYTHON = os.environ.get("MICROPYTHON")
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -58,3 +58,8 @@ def test_live(tmp_path):
     assert not [x for x in out if x.startswith("ERROR")], out
     assert int(out[-1].split()[1]) < 100
     assert [r["values"] for r in call("GET", "/channels/room/records?device=" + name)["records"]] == [{"temperature": 21.5}]
+
+
+@pytest.mark.skipif(not (URL and KEY), reason="SANDBOX_KIT_URL and SANDBOX_KIT_KEY are not set")
+def test_app():
+    assert micro("live_app.py", URL, "mpy-app-%d" % time.time(), timeout=200)[-1] == "PASSED"

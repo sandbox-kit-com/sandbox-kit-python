@@ -1,6 +1,8 @@
 """Against a real server, when SANDBOX_KIT_URL names a workspace with a channel "room"."""
 import json
 import os
+import subprocess
+import sys
 import time
 import urllib.request
 
@@ -8,6 +10,8 @@ import pytest
 from sandbox_kit.iot import Device
 
 URL = os.environ.get("SANDBOX_KIT_URL")
+KEY = os.environ.get("SANDBOX_KIT_KEY")  # an API key that reads, sends and controls
+LIVE_APP = os.path.join(os.path.dirname(os.path.abspath(__file__)), "live_app.py")
 
 
 def call(method, path, body=None, token=None):
@@ -60,3 +64,9 @@ def test_live(tmp_path):
     assert beeps == [{"ms": 100}]
     assert longest[0] < 0.1, "loop() goes on while it waits"
     assert errors == []
+
+
+@pytest.mark.skipif(not (URL and KEY), reason="SANDBOX_KIT_URL and SANDBOX_KIT_KEY are not set")
+def test_app():
+    r = subprocess.run([sys.executable, LIVE_APP, URL, "py-app-%d" % time.time()], capture_output=True, text=True, timeout=200)
+    assert r.returncode == 0 and r.stdout.endswith("PASSED\n"), r.stdout + r.stderr

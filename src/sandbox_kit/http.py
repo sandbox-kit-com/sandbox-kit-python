@@ -16,6 +16,20 @@ BUSY, DONE, FAILED = 1, 2, 3
 _WAIT = (11, 35, 10035, 115, 119, 116)  # EAGAIN and the like, on the systems this runs on
 
 
+class Error(Exception):
+    """status (0 when no answer came), code, message, and the seconds to wait before trying again, if told."""
+
+    def __init__(self, status, code, message, retry_after=None):
+        super().__init__(message)
+        self.status = status
+        self.code = code
+        self.message = message
+        self.retry_after = retry_after
+
+    def __str__(self):
+        return "%s %s: %s" % (self.status, self.code, self.message)
+
+
 def split_url(url):
     """(tls, host, port, path) of "https://host[:port]/path"."""
     tls = url.startswith("https://")

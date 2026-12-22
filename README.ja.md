@@ -2,9 +2,9 @@
 
 [English](README.md)
 
-[Sandbox Kit](https://sandbox-kit.com/)（クラウドのサービスを、無料・登録なしで試して学ぶ場所）のクライアントライブラリです。Python（3.9 以上）で動き、同じコードを MicroPython でも使えるように書いてあります。ほかのパッケージには頼りません。
+[Sandbox Kit](https://sandbox-kit.com/)（クラウドのサービスを、無料・登録なしで試して学ぶ場所）のクライアントライブラリです。Python（3.9 以上）で動き、同じコードが MicroPython でも動きます。ほかのパッケージには頼りません。
 
-今入っているのは **`sandbox_kit.iot`**、[IoT Sandbox Kit](https://iot.sandbox-kit.com/) のデバイスです。JavaScript・Arduino のライブラリと同じ決まりで動き、どれも同じテストを通ります。
+今入っているのは、[IoT Sandbox Kit](https://iot.sandbox-kit.com/) のデバイス **`sandbox_kit.iot`** と、デバイスを使う側のプログラム **`sandbox_kit.iot_app`** です。デバイスは、JavaScript・Arduino のライブラリと同じ決まりで動き、どれも同じテストを通ります。
 
 > 0.x のあいだは、名前が変わることがあります。Sandbox Kit は、保存も稼働も約束しません。仕事には使わないでください。
 
@@ -40,6 +40,27 @@ while True:
     time.sleep(0.01)
 ```
 
+## デバイスを使う側
+
+`App` は、読む、指示する、変化を受け取る、をします。多くは API キーが要ります（管理画面の「アクセス」）。リポジトリに入れるファイルに、キーを書かないでください。
+
+```python
+from sandbox_kit.iot_app import App
+
+app = App("https://iot.sandbox-kit.com/v1/w/<ID>", key="<API key>")
+print(app.latest("room"))
+app.set_desired("my-lamp", {"led": "on"})
+print(app.command("my-lamp", "beep").finished().result)   # デバイスの結果を待つ
+
+@app.on_record("room")                                    # 今の値と、届くたびに
+def room(record):
+    print(record["values"])
+
+app.run_forever()
+```
+
+読むことと指示することは、応答が来てから戻ります。自分のループがあるときは、`run_forever()` の代わりに `app.loop()` を何度も呼びます。見本は `examples/` にあります。
+
 ## ライブラリが受け持つこと
 
 名乗り（hello）と、一時トークンが切れたときの名乗り直し。サーバーが決めた間隔に従うこと。ループを止めない待ち受け。応答が届かなかったときの送り直し（レコードは二重にならず、コマンドは2回実行しない）。サーバーの時計に直した計測時刻。デバイストークンの保存。
@@ -62,6 +83,8 @@ mpremote mip install github:sandbox-kit-com/sandbox-kit-python         # ソー�
 ## おもな名前
 
 `Device(url, hardware_id, hardware, firmware_version, info, device_token, provisioning_token, store, wait, batch_ms, max_records, ca, verify)` · `start` `loop` `stop` `run_forever` `flush` · `send` `report` `event` `log` `info` `result` `firmware_status` `active` · `on_desired` `on_config` `on_command` `on_firmware` `on_hello` `on_device_token` `on_error` `on_dropped`
+
+`App(url, key, ca, verify, timeout_ms)` · `latest` `records` `all_records` `rollups` `state` `variable` · `send` `set_desired` `set_variable` `command` `command_all` `get_command` · `on_record` `on_state` `on_variable` `on_error` `forget` · `loop` `run_forever` `close`
 
 ## テスト
 

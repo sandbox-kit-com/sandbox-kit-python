@@ -3,7 +3,8 @@
     ["sandbox_kit/__init__.py", "src/sandbox_kit/__init__.py"],
     ["sandbox_kit/platform.py", "src/sandbox_kit/platform.py"],
     ["sandbox_kit/http.py", "src/sandbox_kit/http.py"],
-    ["sandbox_kit/iot.py", "src/sandbox_kit/iot.py"]
+    ["sandbox_kit/iot.py", "src/sandbox_kit/iot.py"],
+    ["sandbox_kit/iot_app.py", "src/sandbox_kit/iot_app.py"]
   ],
   "version": "0.1.0"
 }

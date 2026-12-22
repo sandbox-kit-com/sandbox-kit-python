@@ -2,9 +2,9 @@
 
 [日本語](README.ja.md)
 
-Client library for [Sandbox Kit](https://sandbox-kit.com/): a place to try and learn cloud services, free and with no sign-up. The same code runs on Python (3.9 or later) and is written for MicroPython too. No dependencies.
+Client library for [Sandbox Kit](https://sandbox-kit.com/): a place to try and learn cloud services, free and with no sign-up. The same code runs on Python (3.9 or later) and on MicroPython. No dependencies.
 
-Now in it: **`sandbox_kit.iot`**, a device of [IoT Sandbox Kit](https://iot.sandbox-kit.com/). It follows the same rules as the JavaScript and Arduino libraries, and all of them pass the same tests.
+Now in it, for [IoT Sandbox Kit](https://iot.sandbox-kit.com/): **`sandbox_kit.iot`**, a device, and **`sandbox_kit.iot_app`**, a program that works with devices. The device follows the same rules as the JavaScript and Arduino libraries, and all of them pass the same tests.
 
 > Version 0.x: names may still change. Sandbox Kit promises nothing about storage or availability; do not use it for work.
 
@@ -40,6 +40,27 @@ while True:
     time.sleep(0.01)
 ```
 
+## Working with devices
+
+An `App` reads, gives instructions, and is told of changes. Most of it needs an API key (Access on the management screen). Do not write the key into a file that goes to a repository.
+
+```python
+from sandbox_kit.iot_app import App
+
+app = App("https://iot.sandbox-kit.com/v1/w/<ID>", key="<API key>")
+print(app.latest("room"))
+app.set_desired("my-lamp", {"led": "on"})
+print(app.command("my-lamp", "beep").finished().result)   # waits for the device
+
+@app.on_record("room")                                    # now, and each time one arrives
+def room(record):
+    print(record["values"])
+
+app.run_forever()
+```
+
+Reading and operating return when they are answered. With a loop of your own, call `app.loop()` often instead of `run_forever()`. More in `examples/`.
+
 ## What it does for you
 
 Saying hello and again when the temporary token ends; the pace the server asks for; waiting for instructions without holding up your loop; sending again after a lost answer without doubling a record or running a command twice; the measured time of each record in the server's clock; keeping the device token.
@@ -62,6 +83,8 @@ For `https://` on a board give `ca=` (the server's CA certificate, on the manage
 ## Main names
 
 `Device(url, hardware_id, hardware, firmware_version, info, device_token, provisioning_token, store, wait, batch_ms, max_records, ca, verify)` · `start` `loop` `stop` `run_forever` `flush` · `send` `report` `event` `log` `info` `result` `firmware_status` `active` · `on_desired` `on_config` `on_command` `on_firmware` `on_hello` `on_device_token` `on_error` `on_dropped`
+
+`App(url, key, ca, verify, timeout_ms)` · `latest` `records` `all_records` `rollups` `state` `variable` · `send` `set_desired` `set_variable` `command` `command_all` `get_command` · `on_record` `on_state` `on_variable` `on_error` `forget` · `loop` `run_forever` `close`
 
 ## Tests
 

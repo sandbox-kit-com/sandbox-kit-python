@@ -20,7 +20,7 @@ device comes down, and the server says when to come back.
 import json
 
 from . import platform
-from .http import BUSY, DONE, Http
+from .http import BUSY, DONE, Error, Http
 
 STOPPED, IDLE, HELLO, SYNC, WAITING = "stopped", "idle", "hello", "sync", "waiting"
 
@@ -28,18 +28,6 @@ _WAIT_S = 25
 _TIMEOUT_MS = 15000
 _SLOW_MS = 300000
 _LINES = 50
-
-
-class Error:
-    """What on_error is told: status (0 when no answer came), code and message."""
-
-    def __init__(self, status, code, message):
-        self.status = status
-        self.code = code
-        self.message = message
-
-    def __str__(self):
-        return "%s %s: %s" % (self.status, self.code, self.message)
 
 
 def workspace_of(url):
