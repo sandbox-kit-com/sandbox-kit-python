@@ -1,0 +1,61 @@
+# sandbox-kit (Python, MicroPython)
+
+[日本語](README.ja.md)
+
+Client library for [Sandbox Kit](https://sandbox-kit.com/): a place to try and learn cloud services, free and with no sign-up. The same code runs on Python (3.9 or later) and is written for MicroPython too. No dependencies.
+
+Now in it: **`sandbox_kit.iot`**, a device of [IoT Sandbox Kit](https://iot.sandbox-kit.com/). It follows the same rules as the JavaScript and Arduino libraries, and all of them pass the same tests.
+
+> Version 0.x: names may still change. Sandbox Kit promises nothing about storage or availability; do not use it for work.
+
+## Try it
+
+1. Create a workspace at [iot.sandbox-kit.com](https://iot.sandbox-kit.com/), and a channel `room`.
+2. `pip install sandbox-kit`
+3. Run this with your workspace's ID:
+
+```python
+import random, time
+from sandbox_kit.iot import Device
+
+device = Device("https://iot.sandbox-kit.com/v1/w/<ID>", hardware_id="my-first-lamp", store="token.txt")
+
+@device.on_desired                      # the state asked for on the screen
+def desired(state):
+    print("LED", state.get("led"))
+    device.report({"led": state.get("led")})   # tell what it became
+
+@device.on_command("beep")              # what it returns is the command's result
+def beep(args):
+    return {"beeped": True}
+
+device.on_error(print)
+device.start()
+last = 0
+while True:
+    device.loop()                       # call it often; it returns at once, also while it waits
+    if time.time() - last >= 10:
+        last = time.time()
+        device.send("room", {"temperature": 20 + random.random() * 5})
+    time.sleep(0.01)
+```
+
+## What it does for you
+
+Saying hello and again when the temporary token ends; the pace the server asks for; waiting for instructions without holding up your loop; sending again after a lost answer without doubling a record or running a command twice; the measured time of each record in the server's clock; keeping the device token.
+
+Connecting blocks for a moment (longer for `https://` on a board).
+
+## Boards
+
+What differs from board to board is in `platform.py`, not in your program. On MicroPython the hardware ID and the model are known, and the device token is kept in NVS on ESP32 and in a file elsewhere. For `https://` on a board give `ca=` (the server's CA certificate, on the management screen) or `verify=False`; `http://` is lighter and fine for values that are no secret.
+
+## Main names
+
+`Device(url, hardware_id, hardware, firmware_version, info, device_token, provisioning_token, store, wait, batch_ms, max_records, ca, verify)` · `start` `loop` `stop` `run_forever` `flush` · `send` `report` `event` `log` `info` `result` `firmware_status` `active` · `on_desired` `on_config` `on_command` `on_firmware` `on_hello` `on_device_token` `on_error` `on_dropped`
+
+## Tests
+
+`uv run pytest`. `tests/scenarios/iot.json` says step by step what a device must do; every client library of Sandbox Kit plays the same file. It is copied from the server's repository, so propose changes in an issue.
+
+MIT License

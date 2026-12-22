@@ -1,0 +1,31 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "sandbox-kit"
+dynamic = ["version"]
+description = "Client library for Sandbox Kit: try and learn cloud services, free and with no sign-up. Devices (IoT) in Python and MicroPython."
+readme = "README.md"
+requires-python = ">=3.9"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "TANAKA Masayuki" }]
+keywords = ["sandbox", "iot", "device", "micropython", "learning"]
+
+[project.urls]
+Homepage = "https://sandbox-kit.com/"
+Repository = "https://github.com/sandbox-kit-com/sandbox-kit-python"
+
+[tool.hatch.version]
+path = "src/sandbox_kit/__init__.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/sandbox_kit"]
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src", "tests"]
+testpaths = ["tests"]

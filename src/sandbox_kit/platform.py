@@ -1,0 +1,119 @@
+"""What differs from board to board, in one place. The rest of the library and your program do not
+see it.
+
+              Python on a PC         MicroPython on ESP32, RP2040...
+the clock     time.monotonic()       time.ticks_ms()
+the ID        the program sets one   machine.unique_id()
+the model     the program sets one   the name of the port or chip
+chance        os.urandom()           os.urandom()
+the token     a file of yours        NVS on ESP32, a file elsewhere
+"""
+
+import os
+import sys
+
+try:
+    from time import ticks_diff, ticks_ms
+except ImportError:
+    ticks_ms = None
+import time
+
+MICRO = sys.implementation.name == "micropython"
+
+
+class Clock:
+    """Milliseconds that only go up (MicroPython's start over after days: here they do not)."""
+
+    def __init__(self):
+        self._last = ticks_ms() if ticks_ms else 0
+        self._total = 0
+
+    def __call__(self):
+        if not ticks_ms:
+            return int(time.monotonic() * 1000)
+        now = ticks_ms()
+        self._total += ticks_diff(now, self._last)
+        self._last = now
+        return self._total
+
+
+def random32():
+    return int.from_bytes(os.urandom(4), "big")
+
+
+def board_id():
+    """A value that tells this board from others, the same after a restart; None when unknown."""
+    try:
+        from machine import unique_id
+    except ImportError:
+        return None
+    return ":".join("%02x" % b for b in unique_id())
+
+
+def board_model():
+    """The model, for example "esp32-s3" or "rp2"; None on a PC."""
+    if not MICRO:
+        return None
+    name = (os.uname().machine if hasattr(os, "uname") else "").lower()
+    at = name.rfind("esp32")
+    if at >= 0:
+        rest = "".join(c for c in name[at + 5:].split(" ")[0] if c.isalpha() or c.isdigit())
+        return "esp32-" + rest if rest else "esp32"
+    return sys.platform
+
+
+class FileStore:
+    """Keeps the device token in a file, with the workspace it is for."""
+
+    def __init__(self, path):
+        self.path = path
+
+    def load(self, workspace):
+        try:
+            with open(self.path) as f:
+                lines = f.read().split("\n")
+        except OSError:
+            return None
+        return lines[1] if len(lines) > 1 and lines[0] == workspace else None
+
+    def save(self, workspace, token):
+        """None: forget it. Raises OSError when it could not be kept."""
+        # Written beside it first: power lost while writing leaves the older one.
+        with open(self.path + ".new", "w") as f:
+            f.write(workspace + "\n" + (token or "") + "\n")
+        try:
+            os.rename(self.path + ".new", self.path)
+        except OSError:  # some file systems do not write over
+            os.remove(self.path)
+            os.rename(self.path + ".new", self.path)
+
+
+class NvsStore:
+    """Keeps the device token in the NVS of an ESP32."""
+
+    def __init__(self):
+        from esp32 import NVS
+        self._nvs = NVS("sandboxkit")
+
+    def load(self, workspace):
+        buffer = bytearray(160)
+        try:
+            text = bytes(buffer[:self._nvs.get_blob("iot", buffer)]).decode()
+        except OSError:
+            return None
+        kept, _, token = text.partition("\n")
+        return token or None if kept == workspace else None
+
+    def save(self, workspace, token):
+        self._nvs.set_blob("iot", (workspace + "\n" + (token or "")).encode())
+        self._nvs.commit()
+
+
+def board_store():
+    """Where this board keeps the device token; None on a PC, where the program names a file."""
+    if not MICRO or sys.platform in ("linux", "darwin", "win32"):
+        return None
+    try:
+        return NvsStore()
+    except ImportError:
+        return FileStore("sandbox_kit_token")
