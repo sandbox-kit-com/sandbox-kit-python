@@ -61,8 +61,10 @@ class Http:
     def post(self, path, body, token=None, key=None):
         return self.request("POST", path, body, token, key)
 
-    def request(self, method, path, body=None, token=None, key=None):
-        """Starts a request. False when the server could not be reached (see error)."""
+    def request(self, method, path, body=None, token=None, key=None, sink=None):
+        """Starts a request. False when the server could not be reached (see error). sink(data) takes the
+        body of a 200 as it arrives, a few KB at each poll(); it returns False to give up."""
+        self._sink = sink
         body = body.encode() if body is not None else b""
         head = "%s %s%s HTTP/1.1\r\nHost: %s%s\r\nUser-Agent: sandbox-kit-python\r\n" % (
             method, self.base, path, self.host, "" if self.port in (80, 443) else ":%d" % self.port)
@@ -113,6 +115,8 @@ class Http:
             self._raw = sock
             if self.tls:
                 sock = self._wrap(sock)
+                # At once: what is allocated next, and stays, would keep the memory taken for the handshake.
+                platform.tidy()
         except Exception:
             sock.close()
             raise
@@ -169,7 +173,8 @@ class Http:
             return b""
 
     def poll(self):
-        while self._state == BUSY:
+        self._given = 0
+        while self._state == BUSY and self._given < 4096:
             data = self._read()
             if data is None:
                 break
@@ -225,8 +230,14 @@ class Http:
             need = self._left
             take = self._buffer if need is None else self._buffer[:need]
             self._buffer = self._buffer[len(take):]
-            self._parts.append(take)
-            self._size += len(take)
+            if self._sink and self.status == 200:
+                self._given += len(take)
+                if take and not self._sink(take):
+                    self._fail("given up")
+                    return
+            else:
+                self._parts.append(take)
+                self._size += len(take)
             if self.max_answer and self._size > self.max_answer:
                 self._fail("the answer is too long")
                 return
@@ -266,6 +277,7 @@ class Http:
         self.answer = b"".join(self._parts)
         self._parts = []
         self._request = b""
+        platform.tidy()  # before the answer is read, and what stays of it is kept
         self._keep_until = self.clock() + self._keep_ms
         if not self._keep:
             self._close()

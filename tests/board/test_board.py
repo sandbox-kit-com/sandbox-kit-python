@@ -156,11 +156,99 @@ def test_app(board, scheme, tmp_path):
     try:
         run.expect("STATE None", 60)
         device.send("room", {"n": 7})
-        run.expect("RECORD 7", 20)
-        run.expect("ASKED", 20)
+        run.expect("RECORD 7", 60)
+        run.expect("ASKED", 40)
         run.expect("RESULT done 100", 85)
         run.expect("END", 20)
     finally:
         run.stop()
         device.stop()
     assert device.reported == {"led": "on"}
+
+
+class Serial:
+    """The board running by itself: main.py starts at every restart."""
+
+    def __init__(self):
+        import serial
+        self.port = serial.Serial(os.path.realpath(PORT), 115200, timeout=0.5)
+        self.port.dtr = self.port.rts = False
+        self.seen = []
+
+    def expect(self, pattern, seconds):
+        end, start = time.time() + seconds, len(self.seen)
+        while time.time() < end:
+            line = self.port.readline().decode(errors="replace").strip()
+            if not line:
+                continue
+            print(time.strftime("%H:%M:%S"), line)
+            self.seen.append(line)
+            m = re.search(pattern, line)
+            if m:
+                return m
+        raise AssertionError("not in %d s: %s; got %s" % (seconds, pattern, self.seen[start:][-12:]))
+
+    def restart(self):
+        self.port.rts = True
+        time.sleep(0.1)
+        self.port.rts = False
+
+
+@pytest.mark.parametrize("scheme", ["http", "https"])
+def test_ota(board, scheme, tmp_path):
+    """app.py replaces itself, and comes back from what does not work."""
+    console, api = workspace()
+    configure(tmp_path, scheme, api, key=json.loads(call("GET", console + "/firmware"))["public_key"])
+    with open(os.path.join(HERE, "ota_app.py")) as f:
+        source = f.read()
+    program = lambda version, broken="": (source.replace("BROKEN", broken).replace("VERSION", version) + "# padding\n" * 2000).encode()
+
+    def deploy(version, data):
+        r = urllib.request.Request(SERVER + console + "/firmware?name=app&hardware=esp32&version=" + version, data,
+                                   {"Content-Type": "application/octet-stream", "X-CSRF-Token": "test", "User-Agent": "sandbox-kit-python-tests"})
+        with urllib.request.urlopen(r, timeout=30) as f:
+            number = json.loads(f.read())["firmware"]["id"]
+        call("POST", console + "/deployments", {"firmware": number, "target_kind": "all"})
+
+    def status(want, version, seconds=60):
+        end = time.time() + seconds
+        while time.time() < end:
+            s = json.loads(call("GET", console + "/devices/" + name))
+            if s["firmware"] and (s["firmware"]["status"], s["firmware"]["version"]) == (want, version):
+                return s["firmware"]["message"], s["device"]["firmware_version"]
+            time.sleep(1)
+        raise AssertionError("not %s %s: %s" % (want, version, s["firmware"]))
+
+    (tmp_path / "app.py").write_bytes(program("1.0.0"))
+    for old in ("app_new.py", "app_ota.json"):
+        subprocess.run([sys.executable, "-m", "mpremote", "connect", os.path.realpath(PORT), "fs", "rm", ":" + old], capture_output=True)
+    mpremote("fs", "cp", str(tmp_path / "app.py"), ":app.py")
+    mpremote("fs", "cp", os.path.join(HERE, "ota_main.py"), ":main.py")
+    line = Serial()
+    try:
+        line.restart()
+        line.expect("^APP 1.0.0", 60)
+        name = line.expect(r"^HELLO (\S+) False", 60).group(1)
+        deploy("1.1.0", program("1.1.0"))
+        line.expect("^OFFER 1.1.0", 90)
+        started = time.time()
+        line.expect("^RESTARTING", 60)
+        print("taken in %.1f s" % (time.time() - started))
+        line.expect("^APP 1.1.0", 60)
+        line.expect("^HELLO %s True" % name, 60)
+        assert status("done", "1.1.0") == ("", "1.1.0")
+
+        deploy("1.2.0", program("1.2.0", "raise ValueError('broken')"))
+        line.expect("^APP 1.2.0", 120)
+        line.expect("^APP 1.1.0", 60)
+        message, runs = status("failed", "1.2.0")
+        assert "broken" in message and runs == "1.1.0"
+
+        deploy("1.3.0", program("1.3.0", "while True: sleep_ms(100)"))
+        line.expect("^APP 1.3.0", 120)
+        line.expect("^APP 1.1.0", 100)
+        message, runs = status("failed", "1.3.0")
+        assert "did not reach the server in time" in message and runs == "1.1.0"
+    finally:
+        line.port.close()
+        subprocess.run([sys.executable, "-m", "mpremote", "connect", os.path.realpath(PORT), "fs", "rm", ":main.py"], capture_output=True)

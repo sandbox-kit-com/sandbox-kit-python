@@ -19,6 +19,14 @@
     [
       "sandbox_kit/iot_app.mpy",
       "sandbox_kit/iot_app.mpy"
+    ],
+    [
+      "sandbox_kit/iot_ota.mpy",
+      "sandbox_kit/iot_ota.mpy"
+    ],
+    [
+      "sandbox_kit/ed25519.mpy",
+      "sandbox_kit/ed25519.mpy"
     ]
   ],
   "version": "0.1.0"

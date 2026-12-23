@@ -7,7 +7,7 @@ import sys
 import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-FILES = ("__init__", "platform", "http", "iot", "iot_app")
+FILES = ("__init__", "platform", "http", "iot", "iot_app", "iot_ota", "ed25519")
 
 
 def build(folder):

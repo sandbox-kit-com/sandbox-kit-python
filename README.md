@@ -63,6 +63,36 @@ Reading and operating return when they are answered. With a loop of your own, ca
 
 On a board an `App` uses one connection, as two do not fit in the memory with `https://`: each request of yours ends the wait, which then goes on where it was. With `https://` that takes about 3 seconds of connecting, during which your loop stands still.
 
+## Replacing the program from afar (OTA)
+
+A program that is one file is replaced from the Deployments screen, on a PC and on a board with MicroPython alike.
+
+```python
+# main.py: stays on the device as it is
+from sandbox_kit import iot_ota
+iot_ota.run("app")                  # runs app.py, or the newer one that came
+```
+
+```python
+# app.py: this is what you deploy
+from sandbox_kit.iot import Device
+from sandbox_kit.iot_ota import Ota
+
+device = Device("https://iot.sandbox-kit.com/v1/w/<ID>", hardware_id="my-lamp", firmware_version="1.0.0")
+ota = Ota(device, "<the public key on the Deployments screen>")
+device.run_forever()
+```
+
+The signature is checked, then the file is downloaded beside the running one and started on trial. When it reaches the server it is kept, and `done` is reported. When it fails, ends, or does not reach the server in 3 minutes, the one before comes back and reports `failed` and why; that deployment is not tried again.
+
+- Raise the version every time. `firmware_version` in the program and the version on the screen are the same.
+- No password in the file you deploy. A board joins the Wi-Fi in `main.py`.
+- `on_start(version)` returning `False` means not now (the battery is low, someone is using it). It is asked again at the next sync.
+- A device that sleeps calls `loop()` until `ota.busy` is `False`, then sleeps.
+- Only `app.py` is replaced: not MicroPython itself, the library or `main.py`.
+
+See `examples/ota/`, and the guide [OTA](https://iot.sandbox-kit.com/docs/ota.html).
+
 ## Testing real devices
 
 An `App` can be the hands and eyes of a test: ask, then wait until the device says it is so.
@@ -97,6 +127,8 @@ For `https://` on a board give `ca=` (the server's CA certificate, on the manage
 ## Main names
 
 `Device(url, hardware_id, hardware, firmware_version, info, device_token, provisioning_token, store, wait, batch_ms, max_records, ca, verify)` · `start` `loop` `stop` `run_forever` `flush` · `send` `report` `event` `log` `info` `result` `firmware_status` `active` · `on_desired` `on_config` `on_command` `on_firmware` `on_hello` `on_device_token` `on_error` `on_dropped`
+
+`Ota(device, public_key, on_start, on_progress, on_restart)` · `on_trial` `busy` · `iot_ota.run(name, folder, trial_ms)`
 
 `App(url, key, ca, verify, timeout_ms, one_connection)` · `latest` `records` `all_records` `rollups` `state` `variable` · `send` `set_desired` `set_variable` `command` `command_all` `get_command` · `on_record` `on_state` `on_variable` `on_error` `forget` · `wait_state` `wait_record` · `loop` `run_forever` `close`
 

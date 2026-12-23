@@ -9,8 +9,9 @@ print("MEMORY", gc.mem_free(), system())
 app = App(settings["url"], key=settings["key"], ca=settings.get("ca"))
 device = settings["device"]
 app.on_error(lambda e: print("ERROR", e, system()))
-app.on_state(device, lambda s: print("STATE", s["reported"].get("led")))
-app.on_record("room", lambda r: print("RECORD", r and r["values"]["n"]))
+told = []
+app.on_state(device, lambda s: (told.append("state"), print("STATE", s["reported"].get("led"))))
+app.on_record("room", lambda r: (told.append(r and r["values"]["n"]), print("RECORD", r and r["values"]["n"])))
 
 
 def go_on(ms):
@@ -24,6 +25,10 @@ def go_on(ms):
     print("STATS longest=%d free=%d" % (longest, gc.mem_free()), system())
 
 
+start = ticks_ms()  # how it is before anything is asked for, and the record sent then: a slow network takes its time
+while not ("state" in told and 7 in told) and ticks_diff(ticks_ms(), start) < 80000:
+    app.loop()
+    sleep_ms(2)
 go_on(8000)
 app.set_desired(device, {"led": "on"})
 print("ASKED")

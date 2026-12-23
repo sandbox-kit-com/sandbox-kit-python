@@ -10,6 +10,7 @@ chance        os.urandom()           os.urandom()
 the token     a file of yours        NVS on ESP32, a file elsewhere
 """
 
+import gc
 import os
 import sys
 
@@ -77,6 +78,71 @@ def set_clock(epoch):
     RTC().datetime((y, mo, d, wd, h, mi, s, 0))
 
 
+def write_file(path, text):
+    """Written beside it first: power lost while writing leaves the older one."""
+    with open(path + ".new", "w") as f:
+        f.write(text)
+    replace(path + ".new", path)
+
+
+def replace(source, target):
+    try:
+        os.rename(source, target)
+    except OSError:  # some file systems do not write over
+        try:
+            os.remove(target)
+        except OSError:
+            pass
+        os.rename(source, target)
+
+
+def tidy(module=None):
+    """On a board: gives memory back to the system, which TLS and the Wi-Fi need. MicroPython takes more of it
+    while it calculates, and lets go of it only here. module: one of this package that is done with."""
+    if not MICRO:
+        return
+    if module:
+        package = __name__.rsplit(".", 1)[0]
+        sys.modules.pop(package + "." + module, None)
+        if hasattr(sys.modules[package], module):
+            delattr(sys.modules[package], module)
+    gc.collect()
+
+
+def restart():
+    if MICRO and sys.platform not in ("linux", "darwin", "win32"):
+        import machine
+        machine.reset()
+    if MICRO:
+        sys.exit(75)  # the MicroPython of a PC cannot start itself again
+    sys.stdout.flush()
+    sys.stderr.flush()
+    os.execv(sys.executable, getattr(sys, "orig_argv", [sys.executable] + sys.argv))
+
+
+def call_after(ms, f):
+    """Calls f once, also when the program hangs in a loop that sleeps. f has to check whether it is still wanted:
+    there is no taking it back."""
+    if not MICRO:
+        import threading
+        t = threading.Timer(ms / 1000, f)
+        t.daemon = True
+        t.start()
+        return t
+    try:
+        from machine import Timer
+    except ImportError:
+        return None
+    for number in (-1, 3, 1, 0):  # -1: made of software, where the board has that
+        try:
+            t = Timer(number)
+            t.init(mode=Timer.ONE_SHOT, period=ms, callback=lambda _: f())
+            return t
+        except (ValueError, OSError):
+            pass
+    return None
+
+
 class FileStore:
     """Keeps the device token in a file, with the workspace it is for."""
 
@@ -93,14 +159,7 @@ class FileStore:
 
     def save(self, workspace, token):
         """None: forget it. Raises OSError when it could not be kept."""
-        # Written beside it first: power lost while writing leaves the older one.
-        with open(self.path + ".new", "w") as f:
-            f.write(workspace + "\n" + (token or "") + "\n")
-        try:
-            os.rename(self.path + ".new", self.path)
-        except OSError:  # some file systems do not write over
-            os.remove(self.path)
-            os.rename(self.path + ".new", self.path)
+        write_file(self.path, workspace + "\n" + (token or "") + "\n")
 
 
 class NvsStore:

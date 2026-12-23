@@ -291,6 +291,7 @@ class App:
             state = self._watch.poll()
             if state == DONE:
                 self._answered()
+                platform.tidy()  # the next connection needs the memory in one piece
             elif state != BUSY:
                 self._failed(Error(0, "network", self._watch.error))
             elif now - self._started_at > self.timeout_ms + (_WAIT_S * 1000 if self._doing == "watch" else 0):

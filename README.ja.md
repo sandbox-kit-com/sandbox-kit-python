@@ -63,6 +63,36 @@ app.run_forever()
 
 ボードの上の `App` は、接続を1本だけ使います（`https://` では、2本分のメモリがないため）。あなたの要求のたびに待ち受けを切り上げ、そのあと続きから待ちます。`https://` では、つなぎ直しに約3秒かかり、その間はループが止まります。
 
+## プログラムを遠くから入れ替える（OTA）
+
+1つのファイルでできたプログラムを、管理画面の「配布」から入れ替えます。PC でも、MicroPython のボードでも同じです。
+
+```python
+# main.py: デバイスに置いたまま、変えない
+from sandbox_kit import iot_ota
+iot_ota.run("app")                  # app.py か、届いた新しいほうを動かす
+```
+
+```python
+# app.py: これを配る
+from sandbox_kit.iot import Device
+from sandbox_kit.iot_ota import Ota
+
+device = Device("https://iot.sandbox-kit.com/v1/w/<ID>", hardware_id="my-lamp", firmware_version="1.0.0")
+ota = Ota(device, "<「配布」の画面の公開鍵>")
+device.run_forever()
+```
+
+署名を確かめてからダウンロードし、今のファイルの隣に書いて、仮に動かします。サーバーに届いたら本採用にして `done` を報告します。エラーで止まった、終わってしまった、3分以内にサーバーに届かなかった、のどれかなら、前のものに戻り、理由を付けて `failed` を報告します。同じ配布は、もう入れません。
+
+- 版は毎回上げます。プログラムの中の `firmware_version` と、画面で登録する版を同じにします。
+- 配るファイルに、パスワードを書かないでください。ボードの Wi-Fi の接続は `main.py` で行います。
+- `on_start(version)` で `False` を返すと、今は入れません（電池が少ない、使っている最中、など）。次の同期でまた聞きます。
+- 眠るデバイスは、`ota.busy` が `False` になるまで `loop()` を続けてから眠ります。
+- 入れ替わるのは `app.py` だけです。MicroPython そのもの、ライブラリ、`main.py` は変わりません。
+
+見本は `examples/ota/`、考え方はガイド「[OTA](https://iot.sandbox-kit.com/docs/ota.html)」にあります。
+
 ## 実機をテストする
 
 `App` は、テストの手と目になります。頼んで、デバイスが「そうなった」と言うまで待ちます。
@@ -97,6 +127,8 @@ mpremote mip install github:sandbox-kit-com/sandbox-kit-python         # ソー�
 ## おもな名前
 
 `Device(url, hardware_id, hardware, firmware_version, info, device_token, provisioning_token, store, wait, batch_ms, max_records, ca, verify)` · `start` `loop` `stop` `run_forever` `flush` · `send` `report` `event` `log` `info` `result` `firmware_status` `active` · `on_desired` `on_config` `on_command` `on_firmware` `on_hello` `on_device_token` `on_error` `on_dropped`
+
+`Ota(device, public_key, on_start, on_progress, on_restart)` · `on_trial` `busy` · `iot_ota.run(name, folder, trial_ms)`
 
 `App(url, key, ca, verify, timeout_ms, one_connection)` · `latest` `records` `all_records` `rollups` `state` `variable` · `send` `set_desired` `set_variable` `command` `command_all` `get_command` · `on_record` `on_state` `on_variable` `on_error` `forget` · `wait_state` `wait_record` · `loop` `run_forever` `close`
 

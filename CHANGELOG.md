@@ -8,3 +8,5 @@
 - (JA) iot: 読む、指示する、変化を受け取る `App`
 - (EN) iot: `App.wait_state()` and `App.wait_record()`, for tests of real devices; example `examples/device_test`
 - (JA) iot: 実機のテストに使う `App.wait_state()` と `App.wait_record()`、見本 `examples/device_test`
+- (EN) iot: `iot_ota` replaces a program over the network, checks it first, and goes back when it does not work; example `examples/ota`
+- (JA) iot: プログラムを遠くから入れ替える `iot_ota`（入れる前の確かめ、動かないときの巻き戻し）、見本 `examples/ota`

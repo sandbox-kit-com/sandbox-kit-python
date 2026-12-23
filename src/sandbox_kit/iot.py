@@ -99,6 +99,7 @@ class Device:
         self._failures = self._refusals = 0
         self._told = {}
         self._commands = {}
+        self._addon = None  # works between the syncs, over the same connection (iot_ota.Ota)
 
     # ---- Being told. Use them as decorators, or call them with a function. --------------------------
 
@@ -201,6 +202,8 @@ class Device:
         """Stops, and cuts short a request on its way. What was queued stays queued."""
         if self.phase in (HELLO, SYNC, WAITING):
             self._http.cut()
+        if self._addon and self.running:
+            self._addon.stop()
         self.running = False
         self.phase = STOPPED
 
@@ -212,6 +215,7 @@ class Device:
             now = self._now()
             if state == DONE:
                 self._answered()
+                platform.tidy()  # the next connection needs the memory in one piece
             elif state != BUSY:
                 self._failed(0, "network", self._http.error)
             elif self.phase == WAITING and self._has_uploads() and self._upload_at() <= now:
@@ -222,7 +226,8 @@ class Device:
             elif now - self._started_at > _TIMEOUT_MS + (_WAIT_S * 1000 if self.phase == WAITING else 0):
                 self._http.cut()
                 self._failed(0, "timeout", "no answer in time")
-        if self.running and self.phase == IDLE:
+        # The addon goes first, also right after an answer: a wait begun now would hold it up.
+        if self.running and self.phase == IDLE and not (self._addon and self._addon.loop()):
             self._turn()
 
     def flush(self, timeout_ms=30000):
@@ -288,7 +293,8 @@ class Device:
         if not self._temporary or now >= self._temporary_ends:
             self._say_hello()
         else:
-            self._sync(self.wait and not uploads)
+            # A new program on trial needs the answer at once: no waiting for instructions.
+            self._sync(self.wait and not uploads and not (self._addon and self._addon.on_trial))
 
     def _key(self):
         self._keys += 1
@@ -372,12 +378,16 @@ class Device:
         self._failures = 0
         if phase == HELLO:
             self._hello_answered(j)
+            if self._addon:
+                self._addon.answered(False)
             return
         self._refusals = 0
         if self._batch is not None:
             self._last_upload = self._now()
             self._batch = None
         self._take(j, phase == WAITING)
+        if self._addon:
+            self._addon.answered(True)
 
     def _hello_answered(self, j):
         now = self._now()
