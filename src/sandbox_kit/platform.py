@@ -109,6 +109,11 @@ def tidy(module=None):
     gc.collect()
 
 
+# How this program was started. Taken now: while runpy runs another file, sys.argv[0] is that file (and Python 3.9
+# has no sys.orig_argv).
+_command = None if MICRO else getattr(sys, "orig_argv", [sys.executable] + sys.argv)
+
+
 def restart():
     if MICRO and sys.platform not in ("linux", "darwin", "win32"):
         import machine
@@ -117,7 +122,7 @@ def restart():
         sys.exit(75)  # the MicroPython of a PC cannot start itself again
     sys.stdout.flush()
     sys.stderr.flush()
-    os.execv(sys.executable, getattr(sys, "orig_argv", [sys.executable] + sys.argv))
+    os.execv(sys.executable, _command)
 
 
 def call_after(ms, f):
