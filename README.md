@@ -7,6 +7,8 @@ Client library for [Sandbox Kit](https://sandbox-kit.com/): a place to try and l
 Now in it, for [IoT Sandbox Kit](https://iot.sandbox-kit.com/): **`sandbox_kit.iot`**, a device, and **`sandbox_kit.iot_app`**, a program that works with devices. The device follows the same rules as the JavaScript and Arduino libraries, and all of them pass the same tests.
 
 > Version 0.x: names may still change. Sandbox Kit promises nothing about storage or availability; do not use it for work.
+>
+> Send only what anybody may see. No real names, addresses or contact details, and no photos you took (they may carry the place they were taken): use made-up data. See [what to put in, and what not](https://sandbox-kit.com/guide/#data).
 
 ## Try it
 
