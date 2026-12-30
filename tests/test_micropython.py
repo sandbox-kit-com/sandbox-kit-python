@@ -6,6 +6,7 @@ import threading
 import time
 
 import pytest
+from files_server import Server as FilesServer
 from odd_server import Server
 from test_live import KEY, URL, call
 
@@ -63,3 +64,15 @@ def test_live(tmp_path):
 @pytest.mark.skipif(not (URL and KEY), reason="SANDBOX_KIT_URL and SANDBOX_KIT_KEY are not set")
 def test_app():
     assert micro("live_app.py", URL, "mpy-app-%d" % time.time(), timeout=200)[-1] == "PASSED"
+
+
+def test_files(monkeypatch):
+    monkeypatch.setenv("SANDBOX_KIT_KEY", "ak_1")
+    server = FilesServer()
+    server.wait = True
+    assert micro("files_main.py", server.url, "cam1")[-1] == "PASSED"
+
+
+@pytest.mark.skipif(not (URL and KEY), reason="SANDBOX_KIT_URL and SANDBOX_KIT_KEY are not set")
+def test_files_live():
+    assert micro("files_main.py", URL, "mpy-files-%d" % os.getpid(), "live", timeout=200)[-1] == "PASSED"

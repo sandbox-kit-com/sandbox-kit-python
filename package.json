@@ -5,6 +5,7 @@
     ["sandbox_kit/http.py", "src/sandbox_kit/http.py"],
     ["sandbox_kit/iot.py", "src/sandbox_kit/iot.py"],
     ["sandbox_kit/iot_app.py", "src/sandbox_kit/iot_app.py"],
+    ["sandbox_kit/iot_files.py", "src/sandbox_kit/iot_files.py"],
     ["sandbox_kit/iot_ota.py", "src/sandbox_kit/iot_ota.py"],
     ["sandbox_kit/ed25519.py", "src/sandbox_kit/ed25519.py"]
   ],

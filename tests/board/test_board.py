@@ -140,6 +140,26 @@ def test_board(board, scheme, tmp_path):
 
 
 @pytest.mark.parametrize("scheme", ["http", "https"])
+def test_files(board, scheme, tmp_path):
+    console, api = workspace()
+    configure(tmp_path, scheme, api)
+    run = Running("files_main.py")
+    try:
+        name = run.expect(r"HELLO (\S+)", 60).group(1)
+        for version in ("5", "10"):
+            call("POST", "%s/devices/%s/commands" % (console, name), {"name": "photo"})
+            assert int(run.expect(r"PUT %s 30000 (\d+) ms" % version, 120).group(1)) < 20000, "the memory was full, and the Wi-Fi stood still"
+            run.expect("GET True", 30)
+            result = lambda: json.loads(call("GET", "%s/devices/%s/commands" % (console, name)))["commands"][0]
+            end = time.time() + 30
+            while result()["status"] != "done" and time.time() < end:
+                time.sleep(0.5)
+            assert result()["result"] == {"version": int(version), "same": True}
+    finally:
+        run.stop()
+
+
+@pytest.mark.parametrize("scheme", ["http", "https"])
 def test_app(board, scheme, tmp_path):
     """The board is the app; the device runs here."""
     console, api = workspace()

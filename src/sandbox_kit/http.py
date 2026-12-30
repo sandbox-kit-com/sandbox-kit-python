@@ -96,7 +96,10 @@ class Http:
             if not reused:
                 self._close()
                 self._connect()
-            self._send(self._request)
+            if callable(self._request):
+                self._request()  # it sends by itself, in pieces (iot_files)
+            else:
+                self._send(self._request)
         except (OSError, ValueError) as e:
             self._close()
             if reused:

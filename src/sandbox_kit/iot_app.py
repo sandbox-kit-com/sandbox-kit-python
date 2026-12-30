@@ -432,12 +432,7 @@ class App:
 
     def _once(self, method, path, body, key):
         http, end = self._http, self._now() + self.timeout_ms
-        if http is self._watch and self._doing:
-            # What was on its way is asked again after this; the cursor stays, so no change is missed.
-            what, self._doing = self._doing, None
-            http.cut()
-            if what != "watch":
-                (self._reads if self._probe is None else self._probe).insert(0, what)
+        self._free()
         state = BUSY if http.request(method, path, body, self.key, key) else None
         while state == BUSY:
             state = http.poll()
@@ -449,6 +444,15 @@ class App:
         if state != DONE:
             raise Error(0, "network", http.error)
         return _answer(http)
+
+    def _free(self):
+        """Makes the connection free, when it is the one that waits."""
+        if self._http is self._watch and self._doing:
+            # What was on its way is asked again after this; the cursor stays, so no change is missed.
+            what, self._doing = self._doing, None
+            self._http.cut()
+            if what != "watch":
+                (self._reads if self._probe is None else self._probe).insert(0, what)
 
 
 def _fits(want, values):

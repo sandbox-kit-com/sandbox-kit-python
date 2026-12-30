@@ -93,6 +93,20 @@ The signature is checked, then the file is downloaded beside the running one and
 
 See `examples/ota/`, and the guide [OTA](https://iot.sandbox-kit.com/docs/ota.html).
 
+## Files
+
+What is larger than a value, such as photos and pictures for a screen. Import `iot_files` only when you use it.
+
+```python
+from sandbox_kit.iot_files import Files
+
+files = Files(device)                          # with the device's temporary token: no API key
+files.put("cam1/latest.jpg", data)             # bytes or str; the same name again makes a new version
+menu = files.get("signage/menu.png")           # bytes
+```
+
+`Files(app)` uses the API key of an `App`. Every call returns when it is answered, and `loop()` stands still meanwhile. On a board without room for all of it, give `put` a file opened with `"rb"`, and read with `files.get(name, write=f.write)`: both go in pieces. An ESP32 without PSRAM needs this for `https://` (with 30 KB in its memory it could not connect). Up to 256 KB a file, 20 MB and 500 files in all. The ideas are in the guide [Sending photos, showing pictures](https://iot.sandbox-kit.com/docs/files.html).
+
 ## Testing real devices
 
 An `App` can be the hands and eyes of a test: ask, then wait until the device says it is so.
@@ -131,6 +145,8 @@ For `https://` on a board give `ca=` (the server's CA certificate, on the manage
 `Ota(device, public_key, on_start, on_progress, on_restart)` · `on_trial` `busy` · `iot_ota.run(name, folder, trial_ms)`
 
 `App(url, key, ca, verify, timeout_ms, one_connection)` · `latest` `records` `all_records` `rollups` `state` `variable` · `send` `set_desired` `set_variable` `command` `command_all` `get_command` · `on_record` `on_state` `on_variable` `on_error` `forget` · `wait_state` `wait_record` · `loop` `run_forever` `close`
+
+`Files(device or app)` · `put(name, data, type, meta)` `get(name, version, write)` `info` `list(prefix, limit, cursor)` `delete`
 
 ## Tests
 

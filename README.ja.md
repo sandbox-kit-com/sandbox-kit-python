@@ -93,6 +93,20 @@ device.run_forever()
 
 見本は `examples/ota/`、考え方はガイド「[OTA](https://iot.sandbox-kit.com/docs/ota.html)」にあります。
 
+## ファイル
+
+写真や、画面に出す画像のような、値より大きなものです。使うときだけ `iot_files` を読み込みます。
+
+```python
+from sandbox_kit.iot_files import Files
+
+files = Files(device)                          # デバイスの一時トークンで。API キーは要らない
+files.put("cam1/latest.jpg", data)             # bytes か str。同じ名前なら新しい版になる
+menu = files.get("signage/menu.png")           # bytes
+```
+
+`Files(app)` なら、`App` の API キーで読み書きします。応答が来るまで戻らず、その間 `loop()` は進みません。全部を置くメモリのないボードでは、`"rb"` で開いたファイルを `put` に渡し、`files.get(name, write=f.write)` で受け取ると、少しずつ読み書きします。PSRAM のない ESP32 で `https://` を使うなら、この形にします（30 KB をメモリに置くと、つなげませんでした）。1つ 256 KB まで、全部で 20 MB・500個までです。考え方は、ガイド「[写真を送る、画面に出す](https://iot.sandbox-kit.com/docs/files.html)」にあります。
+
 ## 実機をテストする
 
 `App` は、テストの手と目になります。頼んで、デバイスが「そうなった」と言うまで待ちます。
@@ -131,6 +145,8 @@ mpremote mip install github:sandbox-kit-com/sandbox-kit-python         # ソー�
 `Ota(device, public_key, on_start, on_progress, on_restart)` · `on_trial` `busy` · `iot_ota.run(name, folder, trial_ms)`
 
 `App(url, key, ca, verify, timeout_ms, one_connection)` · `latest` `records` `all_records` `rollups` `state` `variable` · `send` `set_desired` `set_variable` `command` `command_all` `get_command` · `on_record` `on_state` `on_variable` `on_error` `forget` · `wait_state` `wait_record` · `loop` `run_forever` `close`
+
+`Files(device か app)` · `put(name, data, type, meta)` `get(name, version, write)` `info` `list(prefix, limit, cursor)` `delete`
 
 ## テスト
 

@@ -21,6 +21,10 @@
       "sandbox_kit/iot_app.mpy"
     ],
     [
+      "sandbox_kit/iot_files.mpy",
+      "sandbox_kit/iot_files.mpy"
+    ],
+    [
       "sandbox_kit/iot_ota.mpy",
       "sandbox_kit/iot_ota.mpy"
     ],
