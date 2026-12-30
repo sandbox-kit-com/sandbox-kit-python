@@ -58,12 +58,13 @@ class Http:
         self._state = FAILED
         self._keep_until = 0
 
-    def post(self, path, body, token=None, key=None):
-        return self.request("POST", path, body, token, key)
+    def post(self, path, body, token=None, key=None, headers=""):
+        return self.request("POST", path, body, token, key, None, headers)
 
-    def request(self, method, path, body=None, token=None, key=None, sink=None):
+    def request(self, method, path, body=None, token=None, key=None, sink=None, headers=""):
         """Starts a request. False when the server could not be reached (see error). sink(data) takes the
-        body of a 200 as it arrives, a few KB at each poll(); it returns False to give up."""
+        body of a 200 as it arrives, a few KB at each poll(); it returns False to give up. headers: more of
+        them, each with its line end."""
         self._sink = sink
         body = body.encode() if body is not None else b""
         head = "%s %s%s HTTP/1.1\r\nHost: %s%s\r\nUser-Agent: sandbox-kit-python\r\n" % (
@@ -74,7 +75,7 @@ class Http:
             head += "Authorization: Bearer %s\r\n" % token
         if key:
             head += "Idempotency-Key: %s\r\n" % key
-        self._request = (head + "\r\n").encode() + body
+        self._request = (head + headers + "\r\n").encode() + body
         # The server closes a connection nobody uses, and that is not always noticed here.
         reused = self._sock is not None and self.clock() < self._keep_until
         return self._transmit(reused)

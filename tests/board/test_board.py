@@ -186,6 +186,27 @@ def test_app(board, scheme, tmp_path):
     assert device.reported == {"led": "on"}
 
 
+@pytest.mark.parametrize("scheme", ["http", "https"])
+def test_key(board, scheme, tmp_path):
+    """Hello signed with a key made on the board, also after a restart."""
+    console, api = workspace()
+    configure(tmp_path, scheme, api)
+    subprocess.run([sys.executable, "-m", "mpremote", "connect", os.path.realpath(PORT), "fs", "rm", ":sandbox_kit_key.pem"], capture_output=True)
+    run = Running("key_main.py")
+    try:
+        name = run.expect(r"HELLO (\S+) none", 60).group(1)
+        call("POST", "%s/devices/%s/authenticate" % (console, name), {})
+        run.expect("HELLO %s key" % name, 85)
+        run.expect("LONGEST", 10)
+    finally:
+        run.stop()
+    run = Running("key_main.py")
+    try:
+        run.expect("HELLO %s key" % name, 60)
+    finally:
+        run.stop()
+
+
 class Serial:
     """The board running by itself: main.py starts at every restart."""
 

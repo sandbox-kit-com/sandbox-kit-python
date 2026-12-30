@@ -54,11 +54,12 @@ def _epoch(iso):
 class Device:
     def __init__(self, url, hardware_id=None, hardware=None, firmware_version=None, info=None, device_token=None,
                  provisioning_token=None, store=None, wait=True, batch_ms=1000, max_records=None, ca=None, verify=True,
-                 http=None, clock=None, random32=None):
+                 http=None, clock=None, random32=None, key=None):
         """url: the API URL of the workspace. hardware_id: tells this device apart, the same after a
         restart (known on boards). store: keeps the device token across restarts: an object with
         load(workspace) and save(workspace, token), or the name of a file; boards have a place already.
-        ca, verify: for https:// (the server's CA certificate; on a PC the system's are used)."""
+        ca, verify: for https:// (the server's CA certificate; on a PC the system's are used).
+        key: signs hello instead of showing a token (iot_key.Key)."""
         self._workspace = workspace_of(url)
         self._http = http or Http(url, ca=ca, verify=verify, max_answer=32768 if platform.MICRO else None)
         self.hardware_id = hardware_id or platform.board_id()
@@ -68,6 +69,7 @@ class Device:
         self.firmware_version = firmware_version
         self._info = info
         self._provisioning = provisioning_token
+        self._signer = key
         self._store = platform.FileStore(store) if isinstance(store, str) else store or platform.board_store()
         self.wait = wait
         self.batch_ms = batch_ms
@@ -300,12 +302,23 @@ class Device:
         self._keys += 1
         return "%s-%d" % (self._key_base, self._keys)
 
-    def _post(self, phase, path, body, token, key):
+    def _post(self, phase, path, body, token, key, signer=None):
         if self._have:
             body["have"] = self._have
         self.phase = phase
         self._started_at = self._now()
-        if not self._http.post(path, json.dumps(body), token, key):
+        text, signature = json.dumps(body), ()
+        if signer:
+            try:
+                headers = signer._headers(self, path, text)
+            except (OSError, ValueError) as e:
+                self._failed(0, "key", str(e))
+                return
+            if not headers:
+                self._failed(0, "network", self._http.error or "the server did not tell the time")
+                return
+            signature = (headers,)
+        if not self._http.post(path, text, token, key, *signature):
             self._failed(0, "network", self._http.error)
 
     def _say_hello(self):
@@ -318,6 +331,11 @@ class Device:
         if not self._token and self._provisioning:
             body["provisioning_token"] = self._provisioning
         self._temporary = None
+        if self._signer and not self._signer._introduce(body):
+            # Each try has a signature of its own (one is taken once), so it needs no key against doubles.
+            body.pop("provisioning_token", None)
+            self._post(HELLO, "/hello", body, None, None, self._signer)
+            return
         # Sent again with the same key, a hello whose answer was lost gives the same answer.
         self._hello_key = self._hello_key or self._key()
         self._post(HELLO, "/hello", body, self._token, self._hello_key)
@@ -407,6 +425,10 @@ class Device:
             self._temporary = None
             again = True
             self._tell("device_token", token)
+        if self._signer and self._signer._taken() and self._provisioning:
+            # The first hello signed with the key tells the server the device has it.
+            self._temporary = None
+            again = True
         self._tell("hello", self.name)
         self._take(j, False)
         if again:
@@ -465,6 +487,9 @@ class Device:
         """What to do after a failure. Nothing queued is lost, except what the server refuses for good."""
         now = self._now()
         phase, self.phase = self.phase, IDLE
+        if self._signer and code == "bad_signature" and self._signer._refused(self, message):
+            self._next_at = self._not_before = now
+            return
         if status == 401 and phase != HELLO:
             # The temporary token ended: hello, then the same batch again. When that keeps happening,
             # another device is saying hello with this hardware ID; do not fight at full speed.

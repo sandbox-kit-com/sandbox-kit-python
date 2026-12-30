@@ -109,6 +109,19 @@ menu = files.get("signage/menu.png")           # bytes
 
 `Files(app)` uses the API key of an `App`. Every call returns when it is answered, and `loop()` stands still meanwhile. On a board without room for all of it, give `put` a file opened with `"rb"`, and read with `files.get(name, write=f.write)`: both go in pieces. An ESP32 without PSRAM needs this for `https://` (with 30 KB in its memory it could not connect). Up to 256 KB a file, 20 MB and 500 files in all. The ideas are in the guide [Sending large data, showing pictures](https://iot.sandbox-kit.com/docs/files.html).
 
+## A key instead of a token
+
+A device token is usually enough. With a key, nothing secret is ever sent: the device signs its hello, and the server has only the public key. Import `iot_key` only when you use it.
+
+```python
+from sandbox_kit.iot import Device
+from sandbox_kit.iot_key import Key
+
+device = Device("https://iot.sandbox-kit.com/v1/w/<ID>", hardware_id="my-lamp", key=Key("lamp.pem"))
+```
+
+The private key is made at the first hello and stays in that file (PEM, P-256; a key made elsewhere works too). The first hello brings the public key to the server. Once you add authentication on the management screen (or give `provisioning_token`), only who has the key is this device. If the file is lost, "Hand over again" on the screen brings the device back. Keep it out of your repository. Whoever holds a board can read the files on it. On an ESP32 without PSRAM a signature takes about 0.7 s, and `loop()` stands still meanwhile (only for a hello; about 2 s for the first one after a start).
+
 ## Testing real devices
 
 An `App` can be the hands and eyes of a test: ask, then wait until the device says it is so.
@@ -142,11 +155,13 @@ For `https://` on a board give `ca=` (the server's CA certificate, on the manage
 
 ## Main names
 
-`Device(url, hardware_id, hardware, firmware_version, info, device_token, provisioning_token, store, wait, batch_ms, max_records, ca, verify)` · `start` `loop` `stop` `run_forever` `flush` · `send` `report` `event` `log` `info` `result` `firmware_status` `active` · `on_desired` `on_config` `on_command` `on_firmware` `on_hello` `on_device_token` `on_error` `on_dropped`
+`Device(url, hardware_id, hardware, firmware_version, info, device_token, provisioning_token, store, wait, batch_ms, max_records, ca, verify, key)` · `start` `loop` `stop` `run_forever` `flush` · `send` `report` `event` `log` `info` `result` `firmware_status` `active` · `on_desired` `on_config` `on_command` `on_firmware` `on_hello` `on_device_token` `on_error` `on_dropped`
 
 `Ota(device, public_key, on_start, on_progress, on_restart)` · `on_trial` `busy` · `iot_ota.run(name, folder, trial_ms)`
 
 `App(url, key, ca, verify, timeout_ms, one_connection)` · `latest` `records` `all_records` `rollups` `state` `variable` · `send` `set_desired` `set_variable` `command` `command_all` `get_command` · `on_record` `on_state` `on_variable` `on_error` `forget` · `wait_state` `wait_record` · `loop` `run_forever` `close`
+
+`Key(path)` · `public_key` `fingerprint` `sign`
 
 `Files(device or app)` · `put(name, data, type, meta)` `get(name, version, write)` `info` `list(prefix, limit, cursor)` `delete`
 

@@ -29,6 +29,10 @@
       "sandbox_kit/iot_ota.mpy"
     ],
     [
+      "sandbox_kit/iot_key.mpy",
+      "sandbox_kit/iot_key.mpy"
+    ],
+    [
       "sandbox_kit/ed25519.mpy",
       "sandbox_kit/ed25519.mpy"
     ]

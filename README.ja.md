@@ -109,6 +109,19 @@ menu = files.get("signage/menu.png")           # bytes
 
 `Files(app)` なら、`App` の API キーで読み書きします。応答が来るまで戻らず、その間 `loop()` は進みません。全部を置くメモリのないボードでは、`"rb"` で開いたファイルを `put` に渡し、`files.get(name, write=f.write)` で受け取ると、少しずつ読み書きします。PSRAM のない ESP32 で `https://` を使うなら、この形にします（30 KB をメモリに置くと、つなげませんでした）。1つ 256 KB まで、全部で 20 MB・500個までです。考え方は、ガイド「[大きなデータを送る、画面に画像を出す](https://iot.sandbox-kit.com/docs/files.html)」にあります。
 
+## トークンの代わりに鍵で名乗る
+
+ふだんはデバイストークンで足ります。鍵を使うと、秘密を一度も送りません。デバイスが名乗りに署名し、サーバーは公開鍵だけを持ちます。使うときだけ `iot_key` を読み込みます。
+
+```python
+from sandbox_kit.iot import Device
+from sandbox_kit.iot_key import Key
+
+device = Device("https://iot.sandbox-kit.com/v1/w/<ID>", hardware_id="my-lamp", key=Key("lamp.pem"))
+```
+
+秘密鍵は、最初の名乗りのときに作り、そのファイルに置きます（PEM、P-256。ほかで作った鍵も使えます）。最初の名乗りで、公開鍵をサーバーに知らせます。管理画面で認証を付ける（または `provisioning_token` を渡す）と、そのあとは、この鍵を持つものだけがそのデバイスとして名乗れます。ファイルをなくしたら、画面の「受け渡しをやり直す」で戻します。リポジトリに入れないでください。ボードの中のファイルは、ボードを手にした人には読めます。PSRAM のない ESP32 では、署名に約0.7秒かかり、その間は `loop()` が止まります（名乗るときだけ。起動して最初は約2秒）。
+
 ## 実機をテストする
 
 `App` は、テストの手と目になります。頼んで、デバイスが「そうなった」と言うまで待ちます。
@@ -142,11 +155,13 @@ mpremote mip install github:sandbox-kit-com/sandbox-kit-python         # ソー�
 
 ## おもな名前
 
-`Device(url, hardware_id, hardware, firmware_version, info, device_token, provisioning_token, store, wait, batch_ms, max_records, ca, verify)` · `start` `loop` `stop` `run_forever` `flush` · `send` `report` `event` `log` `info` `result` `firmware_status` `active` · `on_desired` `on_config` `on_command` `on_firmware` `on_hello` `on_device_token` `on_error` `on_dropped`
+`Device(url, hardware_id, hardware, firmware_version, info, device_token, provisioning_token, store, wait, batch_ms, max_records, ca, verify, key)` · `start` `loop` `stop` `run_forever` `flush` · `send` `report` `event` `log` `info` `result` `firmware_status` `active` · `on_desired` `on_config` `on_command` `on_firmware` `on_hello` `on_device_token` `on_error` `on_dropped`
 
 `Ota(device, public_key, on_start, on_progress, on_restart)` · `on_trial` `busy` · `iot_ota.run(name, folder, trial_ms)`
 
 `App(url, key, ca, verify, timeout_ms, one_connection)` · `latest` `records` `all_records` `rollups` `state` `variable` · `send` `set_desired` `set_variable` `command` `command_all` `get_command` · `on_record` `on_state` `on_variable` `on_error` `forget` · `wait_state` `wait_record` · `loop` `run_forever` `close`
+
+`Key(path)` · `public_key` `fingerprint` `sign`
 
 `Files(device か app)` · `put(name, data, type, meta)` `get(name, version, write)` `info` `list(prefix, limit, cursor)` `delete`
 
