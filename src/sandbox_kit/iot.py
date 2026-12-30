@@ -51,57 +51,20 @@ def _epoch(iso):
     return ((era * 146097 + yoe * 365 + yoe // 4 - yoe // 100 + doy - 719468) * 86400 + seconds) * 1000
 
 
-class Device:
-    def __init__(self, url, hardware_id=None, hardware=None, firmware_version=None, info=None, device_token=None,
-                 provisioning_token=None, store=None, wait=True, batch_ms=1000, max_records=None, ca=None, verify=True,
-                 http=None, clock=None, random32=None, key=None):
-        """url: the API URL of the workspace. hardware_id: tells this device apart, the same after a
-        restart (known on boards). store: keeps the device token across restarts: an object with
-        load(workspace) and save(workspace, token), or the name of a file; boards have a place already.
-        ca, verify: for https:// (the server's CA certificate; on a PC the system's are used).
-        key: signs hello instead of showing a token (iot_key.Key)."""
-        self._workspace = workspace_of(url)
-        self._http = http or Http(url, ca=ca, verify=verify, max_answer=32768 if platform.MICRO else None)
-        self.hardware_id = hardware_id or platform.board_id()
-        if not self.hardware_id:
-            raise ValueError("hardware_id is needed: a value that tells this device apart")
-        self.hardware = hardware or platform.board_model()
-        self.firmware_version = firmware_version
-        self._info = info
-        self._provisioning = provisioning_token
-        self._signer = key
-        self._store = platform.FileStore(store) if isinstance(store, str) else store or platform.board_store()
-        self.wait = wait
-        self.batch_ms = batch_ms
-        self.max_records = max_records or (200 if platform.MICRO else 1000)
-        self._now = clock or platform.Clock()
-        self._random = random32 or platform.random32
+class Thing:
+    """What a device has in common with one behind a gateway: what goes up, and what comes down."""
 
-        self.name = None  #: Given by the server.
-        self.authentication = None  #: "none", "token" or "key".
-        self.phase = STOPPED
-        self.running = False
+    def __init__(self, now, max_records):
+        self._now = now
+        self.max_records = max_records
         self.desired = None
         self.config = None
         self.reported = {}
-        self._token = (self._store.load(self._workspace) if self._store else None) or device_token
-        self._temporary = None
-        self._temporary_ends = 0
-        self._offset = None  # server time minus our clock
         self._have = {}
         self._records = []
         self._up = {}
-        self._batch = None  # sent, not answered yet: goes again with the same key until it is
-        self._batch_key = self._hello_key = None
-        self._batch_count = 0
-        self._key_base = "".join("%08x" % self._random() for _ in range(4))
-        self._keys = 0
-        self._next_at = self._not_before = self._started_at = 0
-        self._last_upload = -(1 << 60)
-        self._failures = self._refusals = 0
         self._told = {}
         self._commands = {}
-        self._addon = None  # works between the syncs, over the same connection (iot_ota.Ota)
 
     # ---- Being told. Use them as decorators, or call them with a function. --------------------------
 
@@ -115,20 +78,6 @@ class Device:
 
     def on_config(self, f):
         return self._on("config", f)
-
-    def on_firmware(self, f):
-        return self._on("firmware", f)
-
-    def on_hello(self, f):
-        """f(name)"""
-        return self._on("hello", f)
-
-    def on_device_token(self, f):
-        return self._on("device_token", f)
-
-    def on_error(self, f):
-        """f(error). The device goes on by itself, unless the workspace is gone."""
-        return self._on("error", f)
 
     def on_dropped(self, f):
         """f(count, reason): uploads that will never be sent."""
@@ -165,10 +114,6 @@ class Device:
                 self.reported[k] = v
         self._up.setdefault("reported", {}).update(state)
 
-    def info(self, values):
-        """What the device is, when it changed ("rssi", "free_heap"...)."""
-        self._up.setdefault("info", {}).update(values)
-
     def event(self, type, data=None, level="info"):
         self._line("events", {"type": type, "level": level, "data": data or {}})
 
@@ -179,6 +124,135 @@ class Device:
         """The result of a command that has no handler of its own."""
         self._line("results", {"id": id, "status": "done" if done else "failed", "result": result or {}})
 
+    def _line(self, kind, line):
+        self._up.setdefault(kind, []).append(line)
+
+    def _queued(self):
+        return bool(self._records) or bool(self._up)
+
+    def _fill(self, body, most, offset):
+        """Moves what is queued into the body of a request. Returns how many lines that are."""
+        up = self._up
+        records, self._records = self._records[:most], self._records[most:]
+        count = len(records)
+        if records:
+            channels = body["records"] = {}
+            for channel, at, record in records:
+                if "time" not in record and offset is not None:
+                    record = dict(record)
+                    record["time"] = at + offset
+                channels.setdefault(channel, []).append(record)
+        for k in ("reported", "info", "active"):
+            if k in up:
+                body[k] = up.pop(k)
+        for k in ("logs", "events", "results"):
+            if k in up:
+                body[k] = up[k][:_LINES]
+                count += len(body[k])
+                up[k] = up[k][_LINES:]
+                if not up[k]:
+                    del up[k]
+        return count
+
+    # ---- What came down -----------------------------------------------------------------------------
+
+    def _down(self, j):
+        desired, config = j.get("desired"), j.get("config")
+        if desired:
+            self.desired, self._have["desired"] = desired["value"], desired["version"]
+            self._tell("desired", self.desired)
+        if config:
+            self.config, self._have["config"] = config["value"], config["version"]
+            self._tell("config", self.config)
+        had = self._have.get("commands", -1)
+        if j.get("last_command", -1) > had:
+            self._have["commands"] = j["last_command"]
+        for c in j.get("commands") or []:
+            # Handed over again after a lost answer: each command runs once.
+            if int(c["id"]) > had:
+                self._command(c)
+
+    def _command(self, c):
+        f = self._commands.get(c["name"])
+        if f is None:
+            if None in self._commands:
+                self._commands[None](c)
+            return
+        done = True
+        try:
+            result = f(c.get("args") or {})
+        except Exception as e:
+            done, result = False, {"message": str(e)}
+        if c.get("needs_result", True):
+            self.result(c["id"], done, result if isinstance(result, dict) or result is None else {"value": result})
+
+
+class Device(Thing):
+    def __init__(self, url, hardware_id=None, hardware=None, firmware_version=None, info=None, device_token=None,
+                 provisioning_token=None, store=None, wait=True, batch_ms=1000, max_records=None, ca=None, verify=True,
+                 http=None, clock=None, random32=None, key=None):
+        """url: the API URL of the workspace. hardware_id: tells this device apart, the same after a
+        restart (known on boards). store: keeps the device token across restarts: an object with
+        load(workspace) and save(workspace, token), or the name of a file; boards have a place already.
+        ca, verify: for https:// (the server's CA certificate; on a PC the system's are used).
+        key: signs hello instead of showing a token (iot_key.Key)."""
+        self._workspace = workspace_of(url)
+        self._http = http or Http(url, ca=ca, verify=verify, max_answer=32768 if platform.MICRO else None)
+        self.hardware_id = hardware_id or platform.board_id()
+        if not self.hardware_id:
+            raise ValueError("hardware_id is needed: a value that tells this device apart")
+        self.hardware = hardware or platform.board_model()
+        self.firmware_version = firmware_version
+        self._info = info
+        self._provisioning = provisioning_token
+        self._signer = key
+        self._store = platform.FileStore(store) if isinstance(store, str) else store or platform.board_store()
+        self.wait = wait
+        self.batch_ms = batch_ms
+        Thing.__init__(self, clock or platform.Clock(), max_records or (200 if platform.MICRO else 1000))
+        self._random = random32 or platform.random32
+
+        self.name = None  #: Given by the server.
+        self.authentication = None  #: "none", "token" or "key".
+        self.phase = STOPPED
+        self.running = False
+        self._token = (self._store.load(self._workspace) if self._store else None) or device_token
+        self._temporary = None
+        self._temporary_ends = 0
+        self._offset = None  # server time minus our clock
+        self._batch = None  # sent, not answered yet: goes again with the same key until it is
+        self._batch_key = self._hello_key = None
+        self._batch_count = 0
+        self._key_base = "".join("%08x" % self._random() for _ in range(4))
+        self._keys = 0
+        self._next_at = self._not_before = self._started_at = 0
+        self._last_upload = -(1 << 60)
+        self._failures = self._refusals = 0
+        self._gateway = None  # what it carries for others goes with every sync (iot_gateway.Gateway)
+        self._addon = None  # works between the syncs, over the same connection (iot_ota.Ota)
+
+    # ---- Being told. Use them as decorators, or call them with a function. --------------------------
+
+    def on_firmware(self, f):
+        return self._on("firmware", f)
+
+    def on_hello(self, f):
+        """f(name)"""
+        return self._on("hello", f)
+
+    def on_device_token(self, f):
+        return self._on("device_token", f)
+
+    def on_error(self, f):
+        """f(error). The device goes on by itself, unless the workspace is gone."""
+        return self._on("error", f)
+
+    # ---- Sending up ---------------------------------------------------------------------------------
+
+    def info(self, values):
+        """What the device is, when it changed ("rssi", "free_heap"...)."""
+        self._up.setdefault("info", {}).update(values)
+
     def firmware_status(self, status, version, message=None):
         """status: "downloading", "installing", "done" or "failed"."""
         self._line("firmware_status", {"status": status, "version": version, "message": message or ""})
@@ -188,9 +262,6 @@ class Device:
     def active(self):
         """Asks the server to answer at once for a while (just after a button press, for example)."""
         self._up["active"] = True
-
-    def _line(self, kind, line):
-        self._up.setdefault(kind, []).append(line)
 
     # ---- Running ------------------------------------------------------------------------------------
 
@@ -280,7 +351,7 @@ class Device:
             return False
 
     def _has_uploads(self):
-        return self._batch is not None or bool(self._records) or bool(self._up)
+        return self._batch is not None or self._queued() or bool(self._gateway and self._gateway._queued())
 
     def _upload_at(self):
         return max(self._not_before, self._last_upload + self.batch_ms)
@@ -348,30 +419,16 @@ class Device:
         wait = wait and self._batch is None
         if wait:
             body["can_wait"] = _WAIT_S
+        if self._gateway and self._batch is None:
+            self._gateway._fill(body, 0)
         self._post(WAITING if wait else SYNC, "/sync", body, self._temporary, None if self._batch is None else self._batch_key)
 
     def _take_batch(self):
         batch, up = {}, self._up
         most = 50 if platform.MICRO else 500
-        records, self._records = self._records[:most], self._records[most:]
-        self._batch_count = len(records)
-        if records:
-            channels = batch["records"] = {}
-            for channel, at, record in records:
-                if "time" not in record and self._offset is not None:
-                    record = dict(record)
-                    record["time"] = at + self._offset
-                channels.setdefault(channel, []).append(record)
-        for k in ("reported", "info", "active"):
-            if k in up:
-                batch[k] = up.pop(k)
-        for k in ("logs", "events", "results"):
-            if k in up:
-                batch[k] = up[k][:_LINES]
-                self._batch_count += len(batch[k])
-                up[k] = up[k][_LINES:]
-                if not up[k]:
-                    del up[k]
+        self._batch_count = self._fill(batch, most, self._offset)
+        if self._gateway:
+            self._batch_count += self._gateway._fill(batch, most - self._batch_count)
         if "firmware_status" in up:
             batch["firmware_status"] = up["firmware_status"].pop(0)
             if not up["firmware_status"]:
@@ -437,7 +494,6 @@ class Device:
     def _take(self, j, waited):
         """What came down, and when to come back."""
         now = self._now()
-        desired, config, commands = j.get("desired"), j.get("config"), j.get("commands") or []
         load, seconds = j.get("load"), j.get("next_sync")
         active = "active_until" in j or j.get("always_active")
         # Active: wait for the next instruction at once. "load" says the server takes no waits now.
@@ -445,43 +501,19 @@ class Device:
             delay = 0
         else:
             delay = self._jitter((60 if seconds is None else seconds) * 1000)
-        if waited and delay == 0 and not desired and not config and not commands:
+        if waited and delay == 0 and not (j.get("desired") or j.get("config") or j.get("commands")):
             delay = 250
         self._next_at = now + delay
         # A busy server stretches the interval; uploads keep to it too, and go up together then.
         if load in ("busy", "overloaded"):
             self._not_before = self._next_at
 
-        if desired:
-            self.desired, self._have["desired"] = desired["value"], desired["version"]
-            self._tell("desired", self.desired)
-        if config:
-            self.config, self._have["config"] = config["value"], config["version"]
-            self._tell("config", self.config)
-        had = self._have.get("commands", -1)
-        if j.get("last_command", -1) > had:
-            self._have["commands"] = j["last_command"]
-        for c in commands:
-            # Handed over again after a lost answer: each command runs once.
-            if int(c["id"]) > had:
-                self._command(c)
+        self._down(j)
+        if self._gateway:
+            self._gateway._answered(j.get("children") or {})
         firmware = j.get("firmware")
         if firmware:
             self._tell("firmware", firmware.get("firmware") or firmware)
-
-    def _command(self, c):
-        f = self._commands.get(c["name"])
-        if f is None:
-            if None in self._commands:
-                self._commands[None](c)
-            return
-        done = True
-        try:
-            result = f(c.get("args") or {})
-        except Exception as e:
-            done, result = False, {"message": str(e)}
-        if c.get("needs_result", True):
-            self.result(c["id"], done, result if isinstance(result, dict) or result is None else {"value": result})
 
     def _failed(self, status, code, message, retry_after=None):
         """What to do after a failure. Nothing queued is lost, except what the server refuses for good."""

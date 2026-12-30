@@ -109,6 +109,21 @@ menu = files.get("signage/menu.png")           # bytes
 
 `Files(app)` なら、`App` の API キーで読み書きします。応答が来るまで戻らず、その間 `loop()` は進みません。全部を置くメモリのないボードでは、`"rb"` で開いたファイルを `put` に渡し、`files.get(name, write=f.write)` で受け取ると、少しずつ読み書きします。PSRAM のない ESP32 で `https://` を使うなら、この形にします（30 KB をメモリに置くと、つなげませんでした）。1つ 256 KB まで、全部で 20 MB・500個までです。考え方は、ガイド「[大きなデータを送る、画面に画像を出す](https://iot.sandbox-kit.com/docs/files.html)」にあります。
 
+## ゲートウェイ
+
+BLE や LoRa のセンサーのように、自分ではサーバーにつながらないものの代わりに送り、受け取ります。使うときだけ `iot_gateway` を読み込みます。
+
+```python
+from sandbox_kit.iot_gateway import Gateway
+
+gateway = Gateway(device)
+
+def heard(address, celsius):                   # 無線を受けるあなたのコードから呼ぶ
+    gateway.child(address, hardware="ble-thermo").send("cold", {"temperature": celsius})
+```
+
+子は、サーバーでは1台ずつのデバイスになります。`child()` は、同じ ID ならいつも同じものを返し、`Device` と同じ `send` `report` `event` `log` `on_desired` `on_config` `on_command` を持ちます。値には、聞こえた時刻が付きます。子に値がなくても聞こえたときは、`heard()` を呼びます。1分聞こえない子は、送る中身に入れません。だから、止まった子はサーバーでもオフラインになります。先に、管理画面でゲートウェイのプロファイルの通信の型を「ゲートウェイ」にします。考え方は、ガイド「[ゲートウェイ](https://iot.sandbox-kit.com/docs/gateway.html)」にあります。
+
 ## トークンの代わりに鍵で名乗る
 
 ふだんはデバイストークンで足ります。鍵を使うと、秘密を一度も送りません。デバイスが名乗りに署名し、サーバーは公開鍵だけを持ちます。使うときだけ `iot_key` を読み込みます。
@@ -160,6 +175,8 @@ mpremote mip install github:sandbox-kit-com/sandbox-kit-python         # ソー�
 `Ota(device, public_key, on_start, on_progress, on_restart)` · `on_trial` `busy` · `iot_ota.run(name, folder, trial_ms)`
 
 `App(url, key, ca, verify, timeout_ms, one_connection)` · `latest` `records` `all_records` `rollups` `state` `variable` · `send` `set_desired` `set_variable` `command` `command_all` `get_command` · `on_record` `on_state` `on_variable` `on_error` `forget` · `wait_state` `wait_record` · `loop` `run_forever` `close`
+
+`Gateway(device, max_records)` · `child(hardware_id, hardware)` `forget` `children`
 
 `Key(path)` · `public_key` `fingerprint` `sign`
 

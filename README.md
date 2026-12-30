@@ -109,6 +109,21 @@ menu = files.get("signage/menu.png")           # bytes
 
 `Files(app)` uses the API key of an `App`. Every call returns when it is answered, and `loop()` stands still meanwhile. On a board without room for all of it, give `put` a file opened with `"rb"`, and read with `files.get(name, write=f.write)`: both go in pieces. An ESP32 without PSRAM needs this for `https://` (with 30 KB in its memory it could not connect). Up to 256 KB a file, 20 MB and 500 files in all. The ideas are in the guide [Sending large data, showing pictures](https://iot.sandbox-kit.com/docs/files.html).
 
+## Gateways
+
+A device can carry what others say that cannot reach the server themselves, such as BLE or LoRa sensors. Import `iot_gateway` only when you use it.
+
+```python
+from sandbox_kit.iot_gateway import Gateway
+
+gateway = Gateway(device)
+
+def heard(address, celsius):                   # call it from your radio code
+    gateway.child(address, hardware="ble-thermo").send("cold", {"temperature": celsius})
+```
+
+Each child is a device of its own on the server. `child()` always gives the same object for the same ID, with the `send` `report` `event` `log` `on_desired` `on_config` `on_command` of a `Device`. Values carry the time they were heard. Call `heard()` when a child is there with nothing to send. A child not heard for a minute is left out, so one that stopped goes offline on the server too. First set the communication of the gateway's profile to "gateway" on the management screen. The ideas are in the guide [Gateways](https://iot.sandbox-kit.com/docs/gateway.html).
+
 ## A key instead of a token
 
 A device token is usually enough. With a key, nothing secret is ever sent: the device signs its hello, and the server has only the public key. Import `iot_key` only when you use it.
@@ -160,6 +175,8 @@ For `https://` on a board give `ca=` (the server's CA certificate, on the manage
 `Ota(device, public_key, on_start, on_progress, on_restart)` · `on_trial` `busy` · `iot_ota.run(name, folder, trial_ms)`
 
 `App(url, key, ca, verify, timeout_ms, one_connection)` · `latest` `records` `all_records` `rollups` `state` `variable` · `send` `set_desired` `set_variable` `command` `command_all` `get_command` · `on_record` `on_state` `on_variable` `on_error` `forget` · `wait_state` `wait_record` · `loop` `run_forever` `close`
+
+`Gateway(device, max_records)` · `child(hardware_id, hardware)` `forget` `children`
 
 `Key(path)` · `public_key` `fingerprint` `sign`
 
