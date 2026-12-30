@@ -71,6 +71,7 @@ def test_children():
     device.send("room", {"n": 1})
     assert "children" not in run(2000)[count]
     child.heard()
+    now[0] += 61000  # the next sync came late: still named once
     device.send("room", {"n": 2})
     assert run(2000)[count + 1]["children"] == {"a1": {"hardware": "thermo", "have": {"desired": 3, "commands": 7}}}
     http.answers = [{"children": {"a1": {"error": "conflict", "message": "it says hello itself"}}}]

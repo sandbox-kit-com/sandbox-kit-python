@@ -28,11 +28,11 @@ class Child(Thing):
         self.hardware_id = hardware_id
         self.hardware = hardware
         self.name = None  #: Given by the server.
-        self._heard = now()
+        self._heard, self._news = now(), True  # news: heard since it was named to the server
 
     def heard(self):
         """The child is there, with nothing to send. Instructions for it come for a minute after it was heard."""
-        self._heard = self._now()
+        self._heard, self._news = self._now(), True
 
     def send(self, channel, record):
         """Sends a record (a dict) to a channel. Returns at once. Its time is now: when it was heard."""
@@ -78,8 +78,9 @@ class Gateway:
         now, count, children = self._device._now(), 0, {}
         for hardware_id, c in self.children.items():
             up = most > count and c._queued()
-            if not up and now - c._heard > _HERE_MS:
+            if not up and not c._news and now - c._heard > _HERE_MS:
                 continue  # to name it would keep it online
+            c._news = False
             child = children[hardware_id] = {}
             if up:
                 count += c._fill(child, most - count, self._device._offset)
