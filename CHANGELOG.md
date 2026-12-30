@@ -11,4 +11,4 @@
 - (EN) iot: `iot_ota` replaces a program over the network, checks it first, and goes back when it does not work; example `examples/ota`
 - (JA) iot: プログラムを遠くから入れ替える `iot_ota`（入れる前の確かめ、動かないときの巻き戻し）、見本 `examples/ota`
 - (EN) iot: `iot_files.Files` puts, reads, lists and deletes what is larger than a value
-- (JA) iot: 大きなものを扱う `iot_files.Files`（写真や画像を置く、読む、並べる、消す）
+- (JA) iot: 大きなものを扱う `iot_files.Files`（波形や画像を置く、読む、並べる、消す）

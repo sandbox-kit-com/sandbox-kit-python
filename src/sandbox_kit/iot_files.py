@@ -1,10 +1,10 @@
-"""IoT Sandbox Kit: files, for what is larger than a value (photos, pictures for a screen).
+"""IoT Sandbox Kit: files, for what is larger than a value (a waveform, a picture for a screen).
 
     from sandbox_kit.iot_files import Files
 
     files = Files(device)                          # with the token the device has: no API key
     files = Files(app)                             # or with the key of an App
-    files.put("cam1/latest.jpg", data)             # the same name again makes a new version
+    files.put("pump1/latest.csv", data)             # the same name again makes a new version
     data = files.get("signage/menu.png")
 
 Every call returns when it is answered; meanwhile the device or the app does nothing else. It is a file of

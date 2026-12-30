@@ -95,17 +95,17 @@ See `examples/ota/`, and the guide [OTA](https://iot.sandbox-kit.com/docs/ota.ht
 
 ## Files
 
-What is larger than a value, such as photos and pictures for a screen. Import `iot_files` only when you use it.
+What is larger than a value, such as a finely measured waveform or a picture for a screen. Import `iot_files` only when you use it.
 
 ```python
 from sandbox_kit.iot_files import Files
 
 files = Files(device)                          # with the device's temporary token: no API key
-files.put("cam1/latest.jpg", data)             # bytes or str; the same name again makes a new version
+files.put("pump1/latest.csv", data)             # bytes or str; the same name again makes a new version
 menu = files.get("signage/menu.png")           # bytes
 ```
 
-`Files(app)` uses the API key of an `App`. Every call returns when it is answered, and `loop()` stands still meanwhile. On a board without room for all of it, give `put` a file opened with `"rb"`, and read with `files.get(name, write=f.write)`: both go in pieces. An ESP32 without PSRAM needs this for `https://` (with 30 KB in its memory it could not connect). Up to 256 KB a file, 20 MB and 500 files in all. The ideas are in the guide [Sending photos, showing pictures](https://iot.sandbox-kit.com/docs/files.html).
+`Files(app)` uses the API key of an `App`. Every call returns when it is answered, and `loop()` stands still meanwhile. On a board without room for all of it, give `put` a file opened with `"rb"`, and read with `files.get(name, write=f.write)`: both go in pieces. An ESP32 without PSRAM needs this for `https://` (with 30 KB in its memory it could not connect). Up to 256 KB a file, 20 MB and 500 files in all. The ideas are in the guide [Sending large data, showing pictures](https://iot.sandbox-kit.com/docs/files.html).
 
 ## Testing real devices
 
