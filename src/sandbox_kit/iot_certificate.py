@@ -81,8 +81,8 @@ class CertifiedKey(Key):
         return "X-Device-Cert: " + self._mine[0] if self._shown else Key._identity(self, now)
 
     def _refused(self, device, message):
-        if self._shown and (message.startswith("no registered") or message.startswith("the certificate")):
-            self._mine = None  # ended or revoked: with the key as before
+        if self._shown and any(message.startswith(x) for x in ("no registered", "the certificate", "the signature")):
+            self._mine = None  # ended, revoked, or of another key: with the key as before
             return True
         return Key._refused(self, device, message)
 
