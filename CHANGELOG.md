@@ -14,5 +14,7 @@
 - (JA) iot: 大きなものを扱う `iot_files.Files`（波形や画像を置く、読む、並べる、消す）
 - (EN) iot: `iot_key.Key` signs hello with a key of the device, instead of showing a device token
 - (JA) iot: デバイストークンの代わりに、デバイスの鍵で名乗りに署名する `iot_key.Key`
+- (EN) iot: `iot_certificate.CertifiedKey` shows a certificate of the key, gets it and renews it
+- (JA) iot: 鍵の証明書をもらい、それで名乗り、期限の前に取り直す `iot_certificate.CertifiedKey`
 - (EN) iot: `iot_gateway.Gateway` carries others that cannot reach the server themselves (BLE, LoRa)
 - (JA) iot: 自分ではつながらないもの（BLE、LoRa）の代わりに送り、受け取る `iot_gateway.Gateway`

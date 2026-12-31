@@ -154,7 +154,10 @@ class Key:
             return None
         now = "%d" % (device.epoch_ms() // 1000)
         signature = self.sign(("POST\n%s%s\n%s\n" % (http.base, path, now)).encode() + hexlify(_sha(text.encode())))
-        return "X-Device-Key: %s\r\nX-Signature-Time: %s\r\nX-Signature: %s\r\n" % (self.fingerprint, now, b2a_base64(signature).decode().strip())
+        return "%s\r\nX-Signature-Time: %s\r\nX-Signature: %s\r\n" % (self._identity(device.epoch_ms()), now, b2a_base64(signature).decode().strip())
+
+    def _identity(self, now):
+        return "X-Device-Key: " + self.fingerprint
 
     def _ask_time(self, device, http):
         asked, base = device._now(), http.base
@@ -189,3 +192,6 @@ class Key:
     def _taken(self):
         self._replayed = False
         return self._introduced
+
+    def _ready(self, device):
+        """The answer to a hello has been taken, and the connection is free."""

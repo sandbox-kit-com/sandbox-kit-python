@@ -137,6 +137,14 @@ device = Device("https://iot.sandbox-kit.com/v1/w/<ID>", hardware_id="my-lamp", 
 
 The private key is made at the first hello and stays in that file (PEM, P-256; a key made elsewhere works too). The first hello brings the public key to the server. Once you add authentication on the management screen (or give `provisioning_token`), only who has the key is this device. If the file is lost, "Hand over again" on the screen brings the device back. Keep it out of your repository. Whoever holds a board can read the files on it. On an ESP32 without PSRAM a signature takes about 0.7 s, and `loop()` stands still meanwhile (only for a hello; about 2 s for the first one after a start).
 
+With `CertifiedKey` the device shows a certificate of the same key: what an authority says about the key, good for a limited time. Once authenticated, it asks the authority of the workspace for one (good for a year), keeps it in the second file, and gets the next after two thirds of the time. When the certificate has ended or is revoked, the device says hello with its key as before and gets another; to shut a device out, revoke its key too.
+
+```python
+from sandbox_kit.iot_certificate import CertifiedKey
+
+device = Device("https://iot.sandbox-kit.com/v1/w/<ID>", hardware_id="my-lamp", key=CertifiedKey("lamp.pem", "lamp.crt"))
+```
+
 ## Testing real devices
 
 An `App` can be the hands and eyes of a test: ask, then wait until the device says it is so.
@@ -179,6 +187,8 @@ For `https://` on a board give `ca=` (the server's CA certificate, on the manage
 `Gateway(device, max_records)` · `child(hardware_id, hardware)` `forget` `children`
 
 `Key(path)` · `public_key` `fingerprint` `sign`
+
+`CertifiedKey(path, certificate)` · `expires`, and all of `Key`
 
 `Files(device or app)` · `put(name, data, type, meta)` `get(name, version, write)` `info` `list(prefix, limit, cursor)` `delete`
 

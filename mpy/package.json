@@ -33,6 +33,10 @@
       "sandbox_kit/iot_key.mpy"
     ],
     [
+      "sandbox_kit/iot_certificate.mpy",
+      "sandbox_kit/iot_certificate.mpy"
+    ],
+    [
       "sandbox_kit/iot_gateway.mpy",
       "sandbox_kit/iot_gateway.mpy"
     ],

@@ -453,6 +453,8 @@ class Device(Thing):
         self._failures = 0
         if phase == HELLO:
             self._hello_answered(j)
+            if self._signer:
+                self._signer._ready(self)
             if self._addon:
                 self._addon.answered(False)
             return

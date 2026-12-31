@@ -12,6 +12,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 from sandbox_kit.iot import Device
+from sandbox_kit.iot_certificate import CertifiedKey
 from sandbox_kit.iot_key import Key
 
 URL = os.environ.get("SANDBOX_KIT_URL")
@@ -45,6 +46,8 @@ def test_signature(runtime, tmp_path):
     ssl = lambda *a: subprocess.run(["openssl", *a], capture_output=True, text=True, cwd=str(tmp_path))
     assert ssl("dgst", "-sha256", "-verify", "key.pem.pub", "-signature", "sig", "text").stdout == "Verified OK\n"
     assert ssl("pkey", "-in", "key.pem", "-pubout").stdout == (tmp_path / "key.pem.pub").read_text()
+    r = ssl("req", "-in", "key.pem.csr", "-noout", "-verify", "-subject")
+    assert r.returncode == 0 and "OK" in r.stdout + r.stderr and "lamp" in r.stdout, r
     # And a key made by somebody else is read here.
     ssl("ecparam", "-name", "prime256v1", "-genkey", "-noout", "-out", "other.pem")
     assert Key(str(tmp_path / "other.pem")).public_key == ssl("pkey", "-in", "other.pem", "-pubout").stdout
@@ -117,6 +120,81 @@ def test_refusals(tmp_path):
     server.shutdown()
 
 
+# Made for this test: good from 2026-01-01 to 2027-01-01.
+CERTIFICATE = """-----BEGIN CERTIFICATE-----
+MIIBdDCCARmgAwIBAgIUb8gk8m1jnN+yJO7P1m9krxoY63QwCgYIKoZIzj0EAwIw
+DzENMAsGA1UEAwwEbGFtcDAeFw0yNjAxMDEwMDAwMDBaFw0yNzAxMDEwMDAwMDBa
+MA8xDTALBgNVBAMMBGxhbXAwWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAAQG+Qei
+Psw9Ir4W/tcHddhsq4JmuTA/nXa3dvu5iORm7CI2dwXlUSZMCVvfsJRrPFix8/C7
+oEhUdAOeAbSyyBnWo1MwUTAdBgNVHQ4EFgQUzd2vKRJ0qOtlTJX6xuxEUFtWXZ0w
+HwYDVR0jBBgwFoAUzd2vKRJ0qOtlTJX6xuxEUFtWXZ0wDwYDVR0TAQH/BAUwAwEB
+/zAKBggqhkjOPQQDAgNJADBGAiEAtVBYz9tqTHzFW4rTQ18NLE1VSJgQK/AiHJNk
++23pXQcCIQDqv3NhmqVx0UOYHa9TkqDuGBgG6xJs+FoLqR7jzAvytA==
+-----END CERTIFICATE-----
+"""
+
+
+@pytest.mark.parametrize("day, kept, refuse, shown, asked", [
+    (1769904000, "", "", ["Key", "Cert"], 1),  # 2026-02-01: asked for once
+    (1785542400, CERTIFICATE, "", ["Cert", "Cert"], 0),  # 2026-08-01
+    (1789430400, CERTIFICATE, "", ["Cert", "Cert"], 2),  # 2026-09-15: after two thirds (this server gives the same again)
+    (1801440000, CERTIFICATE, "", ["Key", "Key"], 2),  # 2027-02-01: ended
+    (1769904000, CERTIFICATE, "the certificate or key is revoked", ["Cert", "Key", "Cert", "Key"], 2),
+    (1769904000, CERTIFICATE[:200], "", ["Key", "Cert"], 1),
+], ids=("first", "kept", "renewed", "ended", "revoked", "cut"))
+def test_certificate(tmp_path, day, kept, refuse, shown, asked):
+    seen = []
+
+    class Handler(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def answer(self):
+            self.rfile.read(int(self.headers.get("Content-Length") or 0))
+            status, j = 200, {"ok": True, "epoch_ms": day * 1000}
+            if self.path.endswith("/hello"):
+                seen.append("Cert" if self.headers["X-Device-Cert"] else "Key")
+                if refuse and seen[-1] == "Cert":
+                    status, j = 401, {"error": "bad_signature", "message": refuse}
+                else:
+                    j.update(device="lamp", authentication="key", temporary_token="t", expires="2030-01-01T00:00:00.000Z", next_sync=60)
+            elif self.path.endswith("/device/certificate"):
+                assert self.headers["Authorization"] == "Bearer t"
+                seen.append("asked")
+                status, j = 201, {"certificate": CERTIFICATE}
+            out = json.dumps(j).encode()
+            self.send_response(status)
+            self.send_header("Content-Length", str(len(out)))
+            self.end_headers()
+            self.wfile.write(out)
+
+        do_GET = do_POST = answer
+
+        def log_message(self, *a):
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    if kept:
+        (tmp_path / "key.crt").write_text(kept)
+    key = CertifiedKey(str(tmp_path / "key.pem"), str(tmp_path / "key.crt"))
+    device = Device("http://127.0.0.1:%d/v1/w/w1" % server.server_port, hardware_id="lamp-1", key=key)
+    errors, hellos = [], []
+    device.on_error(lambda e: errors.append(str(e)))
+    device.on_hello(hellos.append)
+    device.start()
+    for count in (1, 2):
+        end = time.time() + 10
+        while len(hellos) < count and time.time() < end:
+            device.loop()
+            time.sleep(0.002)
+        device.set_device_token(None)  # says hello again
+        device._not_before = 0
+    server.shutdown()
+    assert (len(hellos), errors) == (2, [])
+    assert [s for s in seen if s != "asked"] == shown and seen.count("asked") == asked
+    assert (tmp_path / "key.crt").read_text() == CERTIFICATE
+
+
 @pytest.mark.skipif(not (URL and os.environ.get("SANDBOX_KIT_CONSOLE")), reason="SANDBOX_KIT_URL and SANDBOX_KIT_CONSOLE are not set")
 @runtimes
 def test_live(runtime, tmp_path):
@@ -137,6 +215,17 @@ def test_live(runtime, tmp_path):
     assert "HELLO %s key" % first[1] in rest and rest[-1] == "END key", rest
     # Started again with the same key.
     assert run(runtime, "key_live.py", URL, hardware, path, "-") == ["HELLO %s key" % first[1], "END key"]
+    # With a certificate: asked for once, shown after that; revoked, the key opens the way to another.
+    crt = tmp_path / "key.crt"
+    certified = lambda: run(runtime, "key_live.py", URL, hardware, path, "-", str(crt))
+    assert certified() == ["HELLO %s key" % first[1], "END key not shown"]
+    one = crt.read_text()
+    assert certified() == ["HELLO %s key" % first[1], "END key shown"] and crt.read_text() == one
+    with urllib.request.urlopen(URL.replace("/v1/w/", "/_console/w/") + "/certificates", timeout=30) as f:
+        listed = [c for c in json.loads(f.read())["certificates"] if c["kind"] == "certificate" and c["device"] == first[1]]
+    assert len(listed) == 1
+    screen("POST", "/certificates/%s/revoke" % listed[0]["fingerprint"])
+    assert certified() == ["HELLO %s key" % first[1], "END key not shown"] and crt.read_text() != one
     # Another key with the same hardware ID is not taken for it.
     other = run(runtime, "key_live.py", URL, hardware, path + "2", "-")
     assert other[0].startswith("ERROR 401") and other[-1] == "END None", other

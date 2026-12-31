@@ -137,6 +137,14 @@ device = Device("https://iot.sandbox-kit.com/v1/w/<ID>", hardware_id="my-lamp", 
 
 秘密鍵は、最初の名乗りのときに作り、そのファイルに置きます（PEM、P-256。ほかで作った鍵も使えます）。最初の名乗りで、公開鍵をサーバーに知らせます。管理画面で認証を付ける（または `provisioning_token` を渡す）と、そのあとは、この鍵を持つものだけがそのデバイスとして名乗れます。ファイルをなくしたら、画面の「受け渡しをやり直す」で戻します。リポジトリに入れないでください。ボードの中のファイルは、ボードを手にした人には読めます。PSRAM のない ESP32 では、署名に約0.7秒かかり、その間は `loop()` が止まります（名乗るときだけ。起動して最初は約2秒）。
 
+`CertifiedKey` を使うと、同じ鍵の証明書で名乗ります。証明書は、鍵がだれのものかを認証局が保証したもので、期限があります。デバイスは、認証できたあとに、ワークスペースの認証局へ頼んで証明書をもらい（1年有効）、2つめのファイルに置き、期限の3分の2が過ぎたら次をもらいます。期限が切れたり失効したりしたら、登録済みの鍵で名乗って、もらい直します。デバイスを締め出すときは、鍵も失効させます。
+
+```python
+from sandbox_kit.iot_certificate import CertifiedKey
+
+device = Device("https://iot.sandbox-kit.com/v1/w/<ID>", hardware_id="my-lamp", key=CertifiedKey("lamp.pem", "lamp.crt"))
+```
+
 ## 実機をテストする
 
 `App` は、テストの手と目になります。頼んで、デバイスが「そうなった」と言うまで待ちます。
@@ -179,6 +187,8 @@ mpremote mip install github:sandbox-kit-com/sandbox-kit-python         # ソー�
 `Gateway(device, max_records)` · `child(hardware_id, hardware)` `forget` `children`
 
 `Key(path)` · `public_key` `fingerprint` `sign`
+
+`CertifiedKey(path, certificate)` · `expires` と、`Key` のすべて
 
 `Files(device か app)` · `put(name, data, type, meta)` `get(name, version, write)` `info` `list(prefix, limit, cursor)` `delete`
 
